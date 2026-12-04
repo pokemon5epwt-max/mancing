@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>PokéFishing 5e Background Sync</title>
+</head>
+<body>
+  <script type="module">
+    const META_KEY = "com.pokefishing.obr/state_v3";
+    const ROOM_ID_META_KEY = "com.pokefishing.obr/room_id_v1";
+    const SYNC_CHANNEL = "com.pokefishing.obr/sync_v3";
+    const BG_CLIENT_ID = "bg_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+
+    async function loadObrSdk() {
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
+        "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
+      ];
+      for (const url of urls) {
+        try {
+          const mod = await import(url);
+          const sdk = mod.default || mod;
+          if (sdk && typeof sdk.onReady === "function") return sdk;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function showDedupToast(OBR, toastId, text, variant = "INFO") {
+      if (!OBR || !text) return;
+      try {
+        const key = "pokefishing_toast_" + (toastId || text);
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+        OBR.notification.show(text, variant);
+      } catch (_) {}
+    }
+
+    function extractReferrerRoomId() {
+      try {
+        const match = (document.referrer || "").match(/\/room\/([a-zA-Z0-9_-]+)/);
+        return match ? `obr_${match[1]}` : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function trimStateForObrMeta(state) {
+      if (!state) return null;
+      return {
+        ...state,
+        history: Array.isArray(state.history) ? state.history.slice(0, 12) : []
+      };
+    }
+
+    (async () => {
+      const OBR = await loadObrSdk();
+      if (!OBR || !OBR.isAvailable) return;
+
+      OBR.onReady(async () => {
+        const myObrId = await OBR.player.getId();
+        const myName = (await OBR.player.getName()) || "Pemain";
+        const myRole = await OBR.player.getRole();
+        let latestState = null;
+        let activeRoomId = null;
+        let ws = null;
+        let reconnectTimer = null;
+        let pingTimer = null;
+
+        async function persistIfGM(targetState) {
+          if (myRole !== "GM" || !targetState) return;
+          try {
+            await OBR.room.setMetadata({ [META_KEY]: trimStateForObrMeta(targetState) });
+          } catch (_) {}
+        }
+
+        async function resolveRoomId() {
+          if (typeof OBR.room?.id === "string" && OBR.room.id) {
+            return `obr_${OBR.room.id}`;
+          }
+          try {
+            const meta = await OBR.room.getMetadata();
+            if (meta && meta[META_KEY]) latestState = meta[META_KEY];
+            if (meta && typeof meta[ROOM_ID_META_KEY] === "string" && meta[ROOM_ID_META_KEY]) {
+              return meta[ROOM_ID_META_KEY];
+            }
+          } catch (_) {}
+
+          const refRoom = extractReferrerRoomId();
+          if (refRoom) {
+            if (myRole === "GM") {
+              try {
+                await OBR.room.setMetadata({ [ROOM_ID_META_KEY]: refRoom });
+              } catch (_) {}
+            }
+            return refRoom;
+          }
+
+          if (myRole === "GM") {
+            const generated = "obr_room_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+            try {
+              await OBR.room.setMetadata({ [ROOM_ID_META_KEY]: generated });
+            } catch (_) {}
+            await OBR.broadcast.sendMessage(
+              SYNC_CHANNEL,
+              { type: "ROOM_ID_ANNOUNCE", roomId: generated, senderClientId: BG_CLIENT_ID },
+              { destination: "ALL" }
+            ).catch(() => {});
+            return generated;
+          }
+          return null;
+        }
+
+        function connectWs(roomId) {
+          if (!roomId || roomId === activeRoomId && ws && ws.readyState <= 1) return;
+          activeRoomId = roomId;
+          clearTimeout(reconnectTimer);
+          clearInterval(pingTimer);
+          if (ws) {
+            try { ws.close(); } catch (_) {}
+          }
+
+          const proto = location.protocol === "https:" ? "wss:" : "ws:";
+          const params = new URLSearchParams({
+            room: roomId,
+            clientId: BG_CLIENT_ID,
+            obrId: myObrId || "",
+            name: myName,
+            role: myRole,
+            ctx: "background"
+          });
+          const socket = new WebSocket(`${proto}//${location.host}/ws?${params.toString()}`);
+          ws = socket;
+
+          socket.addEventListener("open", () => {
+            if (latestState && latestState.players) {
+              socket.send(JSON.stringify({
+                type: "BOOTSTRAP_STATE",
+                state: latestState,
+                senderClientId: BG_CLIENT_ID
+              }));
+            }
+            pingTimer = setInterval(() => {
+              if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: "PING" }));
+              }
+            }, 20000);
+          });
+
+          socket.addEventListener("message", async (evt) => {
+            let msg;
+            try { msg = JSON.parse(evt.data); } catch { return; }
+            if (!msg) return;
+
+            if ((msg.type === "WELCOME" || msg.type === "STATE_SYNC") && msg.state && msg.state.players) {
+              if (!latestState || (msg.state.rev || 0) >= (latestState.rev || 0)) {
+                latestState = msg.state;
+                if (myRole === "GM" && msg.senderClientId !== BG_CLIENT_ID) {
+                  await persistIfGM(latestState);
+                }
+              }
+            } else if (msg.type === "CATCH_ANNOUNCED" && msg.text) {
+              showDedupToast(OBR, msg.catchId, msg.text, msg.variant || "INFO");
+            }
+          });
+
+          socket.addEventListener("close", () => {
+            clearInterval(pingTimer);
+            if (ws === socket) {
+              reconnectTimer = setTimeout(() => connectWs(activeRoomId), 2500);
+            }
+          });
+        }
+
+        const initialRoomId = await resolveRoomId();
+        if (initialRoomId) {
+          connectWs(initialRoomId);
+        } else {
+          await OBR.broadcast.sendMessage(
+            SYNC_CHANNEL,
+            { type: "REQUEST_ROOM_ID", senderClientId: BG_CLIENT_ID },
+            { destination: "ALL" }
+          ).catch(() => {});
+        }
+
+        OBR.room.onMetadataChange((meta) => {
+          if (!meta) return;
+          if (meta[META_KEY]) latestState = meta[META_KEY];
+          if (typeof meta[ROOM_ID_META_KEY] === "string" && meta[ROOM_ID_META_KEY] && meta[ROOM_ID_META_KEY] !== activeRoomId) {
+            connectWs(meta[ROOM_ID_META_KEY]);
+          }
+        });
+
+        OBR.broadcast.onMessage(SYNC_CHANNEL, async (event) => {
+          const msg = event.data;
+          if (!msg || msg.senderClientId === BG_CLIENT_ID) return;
+
+          if (msg.type === "ROOM_ID_ANNOUNCE" && msg.roomId && msg.roomId !== activeRoomId) {
+            connectWs(msg.roomId);
+          }
+
+          if (msg.type === "REQUEST_ROOM_ID" && activeRoomId && myRole === "GM") {
+            await OBR.broadcast.sendMessage(
+              SYNC_CHANNEL,
+              { type: "ROOM_ID_ANNOUNCE", roomId: activeRoomId, senderClientId: BG_CLIENT_ID },
+              { destination: "ALL" }
+            ).catch(() => {});
+          }
+
+          if (msg.type === "TOAST_ANNOUNCE" && msg.text) {
+            showDedupToast(OBR, msg.catchId || msg.toastId, msg.text, msg.variant || "INFO");
+          }
+
+          if (msg.type === "STATE_PATCH" && msg.state) {
+            if (!latestState || (msg.state.rev || 0) >= (latestState.rev || 0)) {
+              latestState = msg.state;
+              await persistIfGM(latestState);
+            }
+          }
+
+          if (msg.type === "REQUEST_SYNC" && myRole === "GM" && latestState) {
+            await OBR.broadcast.sendMessage(
+              SYNC_CHANNEL,
+              { type: "FULL_SYNC", state: latestState, live: null, senderClientId: BG_CLIENT_ID },
+              { destination: "ALL" }
+            ).catch(() => {});
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

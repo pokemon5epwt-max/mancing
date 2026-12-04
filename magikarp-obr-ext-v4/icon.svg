@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <rect width="32" height="32" rx="6" fill="#0369a1"/>
+  <rect x="0" y="22" width="32" height="10" fill="#0284c7"/>
+  <!-- Sirip Ekor -->
+  <rect x="4" y="12" width="4" height="8" fill="#fef08a"/>
+  <rect x="2" y="10" width="2" height="4" fill="#fef08a"/>
+  <rect x="2" y="18" width="2" height="4" fill="#fef08a"/>
+  <!-- Badan Magikarp -->
+  <rect x="8" y="10" width="16" height="12" fill="#f97316"/>
+  <rect x="10" y="8" width="12" height="2" fill="#f97316"/>
+  <rect x="10" y="22" width="10" height="2" fill="#f97316"/>
+  <!-- Mahkota Atas -->
+  <rect x="12" y="5" width="2" height="3" fill="#facc15"/>
+  <rect x="15" y="4" width="2" height="4" fill="#facc15"/>
+  <rect x="18" y="5" width="2" height="3" fill="#facc15"/>
+  <!-- Mata & Kumis -->
+  <rect x="20" y="12" width="3" height="3" fill="#ffffff"/>
+  <rect x="21" y="13" width="2" height="2" fill="#0f172a"/>
+  <rect x="24" y="16" width="4" height="2" fill="#fde047"/>
+  <rect x="26" y="18" width="2" height="3" fill="#fde047"/>
+  <!-- Mulut -->
+  <rect x="24" y="14" width="2" height="2" fill="#fecdd3"/>
+</svg>

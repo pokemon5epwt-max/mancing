@@ -1,0 +1,16 @@
+{
+  "name": "PokéFishing 5e — Lomba Mancing",
+  "version": "3.0.0",
+  "manifest_version": 1,
+  "author": "PokeFishing OBR Ext",
+  "description": "Minigame mancing Pokémon pixel-art (Old/Good/Super Rod) dengan power lempar, stamina ikan & sinkronisasi room OBR.",
+  "icon": "/icon.svg",
+  "background_url": "/background.html",
+  "action": {
+    "title": "PokéFishing 5e",
+    "icon": "/icon.svg",
+    "popover": "/index.html",
+    "height": 720,
+    "width": 460
+  }
+}

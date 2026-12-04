@@ -1,0 +1,2680 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PokéFishing 5e — Owlbear Rodeo Sync</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #1e293b;
+      --panel-2: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --yellow: #facc15;
+      --red: #ef4444;
+      --orange: #f97316;
+      --blue: #38bdf8;
+      --purple: #c084fc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--bg);
+      color: var(--text);
+      padding: 8px;
+      user-select: none;
+      font-size: 12px;
+      -webkit-user-select: none;
+    }
+
+    .app {
+      max-width: 440px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      gap: 6px;
+    }
+
+    .title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--yellow);
+      letter-spacing: 0.4px;
+    }
+
+    .badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      display: inline-block;
+      margin-top: 2px;
+    }
+
+    .badge-obr { background: #166534; color: #dcfce7; border: 1px solid #22c55e; }
+    .badge-local { background: #475569; color: #e2e8f0; }
+
+    .header-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 2px solid transparent;
+      border-radius: 6px;
+      font-weight: 700;
+      transition: transform 0.06s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-sm {
+      padding: 4px 7px;
+      font-size: 11px;
+      background: #334155;
+      color: var(--text);
+      border-color: #475569;
+    }
+
+    .btn-primary {
+      background: var(--orange);
+      color: #fff;
+      border-color: #fb923c;
+      padding: 9px 12px;
+      font-size: 13px;
+      width: 100%;
+    }
+
+    .btn-cast {
+      background: linear-gradient(180deg, #0284c7, #0369a1);
+      color: #fff;
+      border-color: #38bdf8;
+      padding: 11px 12px;
+      font-size: 13px;
+      width: 100%;
+      touch-action: none;
+    }
+
+    .btn-cast.charging {
+      background: linear-gradient(180deg, #eab308, #ca8a04);
+      color: #0f172a;
+      border-color: #fef08a;
+    }
+
+    .btn-green {
+      background: var(--green);
+      color: #052e16;
+      border-color: #86efac;
+      padding: 11px;
+      font-size: 14px;
+      width: 100%;
+      letter-spacing: 1px;
+    }
+
+    .btn-blue {
+      background: #0284c7;
+      color: #fff;
+      border-color: #38bdf8;
+      padding: 6px 10px;
+      font-size: 11px;
+    }
+
+    .btn-danger {
+      background: #7f1d1d;
+      color: #fecaca;
+      border-color: #ef4444;
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .section-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Live Broadcast Ticker */
+    .ticker {
+      background: #172554;
+      border: 1px solid #3b82f6;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 11px;
+      color: #dbeafe;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+    }
+
+    .ticker.shiny-ticker {
+      background: linear-gradient(90deg, #713f12, #422006);
+      border-color: var(--yellow);
+      color: #fef08a;
+    }
+
+    /* Rod Picker */
+    .rod-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    .rod-btn {
+      background: var(--panel-2);
+      border: 2px solid var(--border);
+      color: var(--muted);
+      padding: 5px 4px;
+      border-radius: 6px;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1.25;
+    }
+
+    .rod-btn strong { display: block; font-size: 11px; color: var(--text); }
+    .rod-btn.active-old { border-color: #d97706; background: #451a03; color: #fde68a; }
+    .rod-btn.active-good { border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
+    .rod-btn.active-super { border-color: #f43f5e; background: #4c0519; color: #ffe4e6; }
+
+    /* Canvas */
+    .canvas-wrap {
+      position: relative;
+      border: 3px solid #475569;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #38bdf8;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+    }
+
+    .floating-banner {
+      position: absolute;
+      top: 7px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid var(--yellow);
+      color: var(--yellow);
+      padding: 3px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      max-width: 94%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .floating-banner.show { opacity: 1; }
+
+    .spectator-pill {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid #38bdf8;
+      color: #bae6fd;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    /* Power & Minigame Bars */
+    .meter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--panel-2);
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .bar-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .track {
+      position: relative;
+      height: 14px;
+      background: #1e293b;
+      border: 2px solid #475569;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .power-track {
+      position: relative;
+      height: 18px;
+      background: linear-gradient(90deg, #1d4ed8 0%, #22c55e 45%, #f97316 82%, #facc15 88%, #fef08a 100%);
+      border: 2px solid #64748b;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    .power-mask {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(15, 23, 42, 0.85);
+      transition: width 0.03s linear;
+    }
+
+    .power-sweet-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 88%;
+      width: 2px;
+      background: #ffffff;
+      box-shadow: 0 0 6px #fff;
+      z-index: 2;
+    }
+
+    .fill {
+      height: 100%;
+      transition: width 0.06s linear;
+    }
+
+    .timing-track {
+      position: relative;
+      height: 26px;
+      background: #0f172a;
+      border: 2px solid #64748b;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .green-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(34, 197, 94, 0.85);
+      border-left: 2px solid #bbf7d0;
+      border-right: 2px solid #bbf7d0;
+    }
+
+    .green-zone::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 38%;
+      width: 24%;
+      background: rgba(254, 240, 138, 0.48);
+    }
+
+    .target-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 4px;
+      transform: translateX(-50%);
+      background: var(--yellow);
+      box-shadow: 0 0 8px var(--yellow);
+      z-index: 2;
+    }
+
+    .flash-red { animation: blinkRed 0.4s infinite; }
+    @keyframes blinkRed {
+      0%, 100% { color: #ef4444; }
+      50% { color: #fef2f2; }
+    }
+
+    /* Lobby & Lists */
+    .row { display: flex; gap: 6px; align-items: center; }
+
+    input, select {
+      font-family: inherit;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 7px;
+      font-size: 11px;
+    }
+
+    input[type="text"] { flex: 1; min-width: 0; }
+    input[type="number"] { width: 52px; text-align: center; }
+
+    .player-list, .leaderboard, .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .player-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 7px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .active-turn {
+      border-color: var(--yellow);
+      box-shadow: 0 0 0 1px var(--yellow);
+    }
+
+    .sprite-sm {
+      width: 34px;
+      height: 34px;
+      image-rendering: pixelated;
+      object-fit: contain;
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.05);
+      border-radius: 5px;
+    }
+
+    .sprite-lg {
+      width: 72px;
+      height: 72px;
+      image-rendering: pixelated;
+      object-fit: contain;
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.06);
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .result-box {
+      background: var(--panel-2);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .result-box.shiny {
+      border-color: var(--yellow);
+      background: linear-gradient(135deg, #422006, #0f172a);
+    }
+
+    .result-box.escaped { border-color: var(--red); }
+
+    .rarity-tag {
+      display: inline-block;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      flex: 1;
+      padding: 6px;
+      font-size: 11px;
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .tab-btn.active {
+      background: #334155;
+      color: var(--yellow);
+      border-color: var(--yellow);
+    }
+
+    .award-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .award-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px;
+      font-size: 11px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div>
+        <div class="title">🎣 POKÉFISHING 5E — OBR</div>
+        <span id="envBadge" class="badge badge-local">Mode Lokal</span>
+      </div>
+      <div class="header-actions">
+        <button id="forceSyncBtn" class="btn-sm hidden" title="Sinkronkan layar dari room OBR">🔄</button>
+        <button id="muteBtn" class="btn-sm" title="Suara 8-bit">🔊</button>
+        <button id="resetBtn" class="btn-danger hidden" title="Kembali ke Lobby">Lobby</button>
+      </div>
+    </div>
+
+    <!-- LOBBY VIEW -->
+    <div id="lobbyView" class="card">
+      <div class="section-label">
+        <span>Pemain & Inisiatif (d20)</span>
+        <button id="syncObrBtn" class="btn-sm hidden">+ Impor Room OBR</button>
+      </div>
+
+      <div class="row">
+        <input id="newNameInput" type="text" placeholder="Nama pemain..." maxlength="18" />
+        <input id="newInitInput" type="number" value="10" min="1" max="30" title="Inisiatif" />
+        <button id="addPlayerBtn" class="btn-blue">Tambah</button>
+      </div>
+
+      <div id="lobbyPlayers" class="player-list"></div>
+
+      <div class="row" style="justify-content: space-between; flex-wrap: wrap;">
+        <button id="rollAllInitBtn" class="btn-sm">🎲 Acak Semua d20</button>
+        <div class="row">
+          <span style="font-size:10px;color:var(--muted);">Ronde:</span>
+          <select id="roundSelect">
+            <option value="3">3</option>
+            <option value="5" selected>5</option>
+            <option value="10">10</option>
+            <option value="0">Bebas</option>
+          </select>
+        </div>
+        <div class="row">
+          <span style="font-size:10px;color:var(--muted);">Rod:</span>
+          <select id="rodRuleSelect">
+            <option value="free" selected>Bebas Pilih</option>
+            <option value="old">Khusus Old Rod</option>
+            <option value="good">Khusus Good Rod</option>
+            <option value="super">Khusus Super Rod</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="lobbyRoleHint" style="font-size:10px;color:var(--muted);text-align:center;"></div>
+      <button id="startGameBtn" class="btn-primary">MULAI LOMBA MANCING</button>
+    </div>
+
+    <!-- GAME VIEW -->
+    <div id="gameView" class="hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <!-- Broadcast Ticker -->
+      <div id="broadcastTicker" class="ticker">
+        <span>📡</span>
+        <span id="tickerText" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Menunggu lemparan pancing pertama...</span>
+      </div>
+
+      <div class="card" style="padding:7px 9px;">
+        <div class="row" style="justify-content:space-between;">
+          <div id="turnIndicator" style="font-weight:800;font-size:12px;"></div>
+          <div id="roundIndicator" style="font-size:11px;color:var(--yellow);font-weight:700;"></div>
+        </div>
+        <!-- Rod Selector -->
+        <div class="rod-bar">
+          <button id="rodOldBtn" class="rod-btn" data-rod="old">
+            <strong>🪵 Old Rod</strong>
+            <span>Magikarp (₽1k)</span>
+          </button>
+          <button id="rodGoodBtn" class="rod-btn" data-rod="good">
+            <strong>🎣 Good Rod</strong>
+            <span>75 Sp. (₽5k)</span>
+          </button>
+          <button id="rodSuperBtn" class="rod-btn" data-rod="super">
+            <strong>🔥 Super Rod</strong>
+            <span>46 Sp. (₽15k)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Shared Pixel Art Canvas -->
+      <div class="canvas-wrap">
+        <canvas id="sceneCanvas" width="400" height="206"></canvas>
+        <div id="floatingBanner" class="floating-banner"></div>
+        <div id="spectatorPill" class="spectator-pill hidden">👀 Menonton Live</div>
+      </div>
+
+      <!-- CONTROLS & MINIGAME -->
+      <div class="card">
+        <!-- Cast Power Panel -->
+        <div id="castControls" style="display:flex;flex-direction:column;gap:6px;">
+          <div class="meter-group" style="padding:6px 8px;">
+            <div class="bar-row">
+              <span>POWER LEMPARAN</span>
+              <span id="powerLabel" style="color:var(--blue);">0% • Siap</span>
+            </div>
+            <div class="power-track">
+              <div class="power-sweet-mark" title="Zona Air Dalam (88–100%)"></div>
+              <div id="powerMask" class="power-mask" style="width:100%;"></div>
+            </div>
+          </div>
+          <button id="castBtn" class="btn-cast">🎣 TAHAN / KLIK UNTUK LEMPAR! (SPASI)</button>
+          <div id="turnLockHint" style="font-size:10px;color:var(--muted);text-align:center;"></div>
+        </div>
+
+        <!-- Hooked Minigame Panel (visible to everyone live!) -->
+        <div id="minigamePanel" class="meter-group hidden">
+          <div id="fishMeters">
+            <div class="bar-row">
+              <span style="color:#86efac;">STAMINA POKÉMON</span>
+              <span id="staminaText">100%</span>
+            </div>
+            <div class="track" style="margin-bottom:5px;">
+              <div id="staminaFill" class="fill" style="width:100%;background:var(--green);"></div>
+            </div>
+
+            <div class="bar-row">
+              <span>TIMER KABUR</span>
+              <span id="timerText">8.0s</span>
+            </div>
+            <div class="track">
+              <div id="timerFill" class="fill" style="width:100%;background:var(--green);"></div>
+            </div>
+          </div>
+
+          <div id="junkMeters" class="hidden">
+            <div class="bar-row">
+              <span style="color:var(--blue);">TARIKAN MISTERIUS</span>
+              <span id="attemptsText">Sisa Percobaan: 3</span>
+            </div>
+          </div>
+
+          <div class="timing-track" style="margin-top:3px;">
+            <div id="greenZone" class="green-zone" style="left:38%;width:24%;"></div>
+            <div class="target-line"></div>
+          </div>
+
+          <button id="reelBtn" class="btn-green">⚡ TARIK! (SPASI)</button>
+        </div>
+
+        <!-- Turn Result Panel -->
+        <div id="resultPanel" class="hidden" style="display:flex;flex-direction:column;gap:7px;">
+          <div id="resultBox" class="result-box"></div>
+          <div id="autoAdvanceHint" style="font-size:11px;color:var(--yellow);text-align:center;font-weight:700;"></div>
+          <button id="nextTurnBtn" class="btn-primary hidden">GILIRAN BERIKUTNYA →</button>
+        </div>
+      </div>
+
+      <!-- SCOREBOARD / HISTORY TABS -->
+      <div class="card">
+        <div class="tabs">
+          <button id="tabBoard" class="tab-btn active">Klasemen</button>
+          <button id="tabHistory" class="tab-btn">Riwayat Tangkapan</button>
+        </div>
+        <div id="leaderboardList" class="leaderboard"></div>
+        <div id="historyList" class="history-list hidden"></div>
+      </div>
+    </div>
+
+    <!-- PODIUM VIEW -->
+    <div id="podiumView" class="card hidden">
+      <div style="text-align:center;font-size:14px;font-weight:800;color:var(--yellow);">
+        🏆 PODIUM LOMBA MANCING POKÉMON 🏆
+      </div>
+      <div id="podiumRanking" class="leaderboard"></div>
+      <div class="section-label" style="margin-top:4px;">Penghargaan Khusus</div>
+      <div id="podiumAwards" class="award-grid"></div>
+      <button id="backLobbyBtn" class="btn-primary">MAIN LAGI (LOBBY)</button>
+    </div>
+  </div>
+
+  <script type="module">
+    const META_KEY = "com.pokefishing.obr/state_v3";
+    const SYNC_CHANNEL = "com.pokefishing.obr/sync_v3";
+    const CLIENT_ID = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    const PALETTE_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#a855f7", "#f59e0b", "#ec4899", "#14b8a6"];
+
+    // Official Pokémon pools from Daftar_Pokemon_Fishing_Rods_Poke5e.xlsx
+    const ROD_POOLS = {"old":[{"n":"Magikarp","id":129,"c":"Base (SR 1/4)","t":"Common"}],"good":[{"n":"Alomomola","id":594,"c":"Single Stage (SR Tinggi)","t":"Rare"},{"n":"Azumarill","id":184,"c":"Evolved","t":"Rare"},{"n":"Barboach","id":339,"c":"Base (SR Rendah)","t":"Common"},{"n":"Basculin","id":550,"c":"Single Stage","t":"Uncommon"},{"n":"Bibarel","id":400,"c":"Evolved","t":"Rare"},{"n":"Brionne","id":729,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Bruxish","id":779,"c":"Single Stage","t":"Uncommon"},{"n":"Buizel","id":418,"c":"Base (SR Rendah)","t":"Common"},{"n":"Carvanha","id":318,"c":"Base (SR Rendah)","t":"Common"},{"n":"Chinchou","id":170,"c":"Base (SR Rendah)","t":"Common"},{"n":"Clamperl","id":366,"c":"Base (SR Menengah)","t":"Uncommon"},{"n":"Clauncher","id":692,"c":"Base (Gen 6)","t":"Uncommon"},{"n":"Corphish","id":341,"c":"Base (SR Rendah)","t":"Common"},{"n":"Corsola","id":222,"c":"Single Stage","t":"Uncommon"},{"n":"Crawdaunt","id":342,"c":"Evolved","t":"Rare"},{"n":"Croconaw","id":159,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Dewpider","id":751,"c":"Base (Gen 7)","t":"Uncommon"},{"n":"Dewott","id":502,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Ducklett","id":580,"c":"Base (SR Rendah)","t":"Common"},{"n":"Feebas","id":349,"c":"Langka Khusus","t":"Very Rare"},{"n":"Finneon","id":456,"c":"Base (SR Menengah)","t":"Uncommon"},{"n":"Frillish","id":592,"c":"Base (SR Menengah)","t":"Uncommon"},{"n":"Froakie","id":656,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Frogadier","id":657,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Goldeen","id":118,"c":"Base (SR Rendah)","t":"Common"},{"n":"Horsea","id":116,"c":"Base (SR Rendah)","t":"Common"},{"n":"Inkay","id":686,"c":"Base (Gen 6)","t":"Uncommon"},{"n":"Kabuto","id":140,"c":"Fossil","t":"Very Rare"},{"n":"Krabby","id":98,"c":"Base (SR Rendah)","t":"Common"},{"n":"Lanturn","id":171,"c":"Evolved","t":"Rare"},{"n":"Lombre","id":271,"c":"Evolved","t":"Rare"},{"n":"Lotad","id":270,"c":"Base (SR Rendah)","t":"Common"},{"n":"Luvdisc","id":370,"c":"Single Stage","t":"Uncommon"},{"n":"Magikarp","id":129,"c":"Base (SR Rendah)","t":"Common"},{"n":"Mantyke","id":458,"c":"Baby / SR Menengah","t":"Uncommon"},{"n":"Mareanie","id":747,"c":"Base (Gen 7)","t":"Uncommon"},{"n":"Marill","id":183,"c":"Base (SR Rendah)","t":"Common"},{"n":"Marshtomp","id":259,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Mudkip","id":258,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Octillery","id":224,"c":"Evolved","t":"Rare"},{"n":"Omanyte","id":138,"c":"Fossil","t":"Very Rare"},{"n":"Oshawott","id":501,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Palpitoad","id":536,"c":"Evolved","t":"Rare"},{"n":"Piplup","id":393,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Poliwag","id":60,"c":"Base (SR Rendah)","t":"Common"},{"n":"Poliwhirl","id":61,"c":"Evolved","t":"Rare"},{"n":"Popplio","id":728,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Prinplup","id":394,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Psyduck","id":54,"c":"Base (SR Rendah)","t":"Common"},{"n":"Pyukumuku","id":771,"c":"Single Stage","t":"Uncommon"},{"n":"Quagsire","id":195,"c":"Evolved","t":"Rare"},{"n":"Qwilfish","id":211,"c":"Single Stage","t":"Uncommon"},{"n":"Remoraid","id":223,"c":"Base (SR Rendah)","t":"Common"},{"n":"Seel","id":86,"c":"Base (SR Rendah)","t":"Common"},{"n":"Shellder","id":90,"c":"Base (SR Rendah)","t":"Common"},{"n":"Shellos","id":422,"c":"Base (SR Menengah)","t":"Uncommon"},{"n":"Skrelp","id":690,"c":"Base (Gen 6)","t":"Uncommon"},{"n":"Slowpoke","id":79,"c":"Base (SR Rendah)","t":"Common"},{"n":"Spheal","id":363,"c":"Base (SR Rendah)","t":"Common"},{"n":"Squirtle","id":7,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Staryu","id":120,"c":"Base (SR Rendah)","t":"Common"},{"n":"Stunfisk","id":618,"c":"Single Stage (SR Tinggi)","t":"Rare"},{"n":"Surskit","id":283,"c":"Base (SR Rendah)","t":"Common"},{"n":"Tentacool","id":72,"c":"Base (SR Menengah)","t":"Uncommon"},{"n":"Tirtouga","id":564,"c":"Fossil","t":"Very Rare"},{"n":"Totodile","id":158,"c":"Starter (Base)","t":"Ultra Rare (Starter)"},{"n":"Tympole","id":535,"c":"Base (SR Rendah)","t":"Common"},{"n":"Tynamo","id":602,"c":"Base (SR Rendah)","t":"Common"},{"n":"Wailmer","id":320,"c":"Base (SR Menengah)","t":"Uncommon"},{"n":"Wartortle","id":8,"c":"Starter (Mid-Evo)","t":"Ultra Rare (Starter)"},{"n":"Whiscash","id":340,"c":"Evolved","t":"Rare"},{"n":"Wimpod","id":767,"c":"Base (Gen 7)","t":"Uncommon"},{"n":"Wingull","id":278,"c":"Base (SR Rendah)","t":"Common"},{"n":"Wishiwashi","id":746,"c":"Single Stage","t":"Uncommon"},{"n":"Wooper","id":194,"c":"Base (SR Rendah)","t":"Common"}],"super":[{"n":"Araquanid","id":752,"c":"Final (Standar)","t":"Common"},{"n":"Blastoise","id":9,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Carracosta","id":565,"c":"Fossil (Final)","t":"Very Rare"},{"n":"Clawitzer","id":693,"c":"Final (Standar)","t":"Common"},{"n":"Cloyster","id":91,"c":"Final (SR 8)","t":"Common"},{"n":"Dewgong","id":87,"c":"Final (SR 10)","t":"Uncommon"},{"n":"Dragalge","id":691,"c":"Final (Gen 6)","t":"Uncommon"},{"n":"Empoleon","id":395,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Feraligatr","id":160,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Floatzel","id":419,"c":"Final (SR 8)","t":"Common"},{"n":"Gastrodon","id":423,"c":"Final (SR 9)","t":"Common"},{"n":"Golduck","id":55,"c":"Final (SR 10)","t":"Uncommon"},{"n":"Golisopod","id":768,"c":"Final (Gen 7)","t":"Uncommon"},{"n":"Gorebyss","id":368,"c":"Special Evo","t":"Uncommon"},{"n":"Greninja","id":658,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Gyarados","id":130,"c":"Final (SR 10)","t":"Uncommon"},{"n":"Huntail","id":367,"c":"Special Evo","t":"Uncommon"},{"n":"Jellicent","id":593,"c":"Final (SR 12)","t":"Rare"},{"n":"Kabutops","id":141,"c":"Fossil (Final)","t":"Very Rare"},{"n":"Kingdra","id":230,"c":"Stage 2 Final (SR 12)","t":"Rare"},{"n":"Kingler","id":99,"c":"Final (SR 8)","t":"Common"},{"n":"Lapras","id":131,"c":"Rare Single (SR 10)","t":"Very Rare"},{"n":"Ludicolo","id":272,"c":"Stage 2 Final (SR 10)","t":"Uncommon"},{"n":"Lumineon","id":457,"c":"Final (SR 9)","t":"Common"},{"n":"Malamar","id":687,"c":"Final (Standar)","t":"Common"},{"n":"Mantine","id":226,"c":"Final (SR 11)","t":"Uncommon"},{"n":"Milotic","id":350,"c":"Feebas Evo (SR 10)","t":"Very Rare"},{"n":"Omastar","id":139,"c":"Fossil (Final)","t":"Very Rare"},{"n":"Politoed","id":186,"c":"Stage 2 Final (SR 12)","t":"Rare"},{"n":"Poliwrath","id":62,"c":"Stage 2 Final (SR 12)","t":"Rare"},{"n":"Primarina","id":730,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Relicanth","id":369,"c":"Living Fossil","t":"Very Rare"},{"n":"Samurott","id":503,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Seadra","id":117,"c":"Mid-Evo (SR 8)","t":"Common"},{"n":"Seaking","id":119,"c":"Final (SR 9)","t":"Common"},{"n":"Sealeo","id":364,"c":"Mid-Evo (SR 9)","t":"Common"},{"n":"Seismitoad","id":537,"c":"Stage 2 Final (SR 13)","t":"Rare"},{"n":"Sharpedo","id":319,"c":"Final (SR 10)","t":"Uncommon"},{"n":"Slowbro","id":80,"c":"Final (SR 11)","t":"Uncommon"},{"n":"Slowking","id":199,"c":"Final (SR 11)","t":"Uncommon"},{"n":"Starmie","id":121,"c":"Final (SR 9)","t":"Common"},{"n":"Swampert","id":260,"c":"Starter (Final)","t":"Ultra Rare (Starter)"},{"n":"Tentacruel","id":73,"c":"Final (SR 8)","t":"Common"},{"n":"Toxapex","id":748,"c":"Final (Standar)","t":"Common"},{"n":"Wailord","id":321,"c":"Final (SR 9)","t":"Common"},{"n":"Walrein","id":365,"c":"Stage 2 Final (SR 14)","t":"Rare"}]};
+
+    const ROD_META = {
+      old: {
+        id: "old", name: "Old Rod", price: "₽1.000",
+        rodColor: "#b45309", rodAccent: "#fde68a",
+        weights: { "Common": 1.0 }
+      },
+      good: {
+        id: "good", name: "Good Rod", price: "₽5.000",
+        rodColor: "#0284c7", rodAccent: "#bae6fd",
+        weights: { "Common": 0.50, "Uncommon": 0.30, "Rare": 0.12, "Very Rare": 0.024, "Ultra Rare (Starter)": 0.056 }
+      },
+      super: {
+        id: "super", name: "Super Rod", price: "₽15.000",
+        rodColor: "#be123c", rodAccent: "#facc15",
+        weights: { "Common": 0.48, "Uncommon": 0.30, "Rare": 0.105, "Very Rare": 0.066, "Ultra Rare (Starter)": 0.049 }
+      }
+    };
+
+    const TIER_STATS = {
+      "Common":               { cm: [40, 85],  kg: [3.5, 11.0], bonus: 35,  drain: 46, timer: 9.0, width: 23, speed: 1.25, color: "#94a3b8" },
+      "Uncommon":             { cm: [75, 120], kg: [9.0, 22.0], bonus: 80,  drain: 34, timer: 8.5, width: 17, speed: 1.60, color: "#38bdf8" },
+      "Rare":                 { cm: [110, 165],kg: [18.0, 42.0],bonus: 150, drain: 27, timer: 8.0, width: 13, speed: 1.95, color: "#c084fc" },
+      "Very Rare":            { cm: [145, 220],kg: [32.0, 75.0],bonus: 280, drain: 22, timer: 7.4, width: 9.5,speed: 2.35, color: "#fb923c" },
+      "Ultra Rare (Starter)": { cm: [95, 185], kg: [14.0, 58.0],bonus: 340, drain: 20, timer: 7.2, width: 8.5,speed: 2.50, color: "#f43f5e" }
+    };
+
+    // Classic Old Rod Magikarp size sub-tiers
+    const OLD_ROD_MAGIKARP_SUBS = [
+      { label: "Magikarp Kecil",   rarity: "Common",   weight: 40, cm: [40, 75],   kg: [3.5, 8.0],   bonus: 25,  drain: 50, timer: 9.0, width: 24, speed: 1.20 },
+      { label: "Magikarp Normal",  rarity: "Uncommon", weight: 35, cm: [76, 105],  kg: [8.1, 14.0],  bonus: 60,  drain: 35, timer: 8.5, width: 18, speed: 1.55 },
+      { label: "Magikarp Besar",   rarity: "Rare",     weight: 18, cm: [106, 140], kg: [14.1, 22.0], bonus: 120, drain: 28, timer: 8.0, width: 13, speed: 1.95 },
+      { label: "Magikarp Raksasa", rarity: "Very Rare",weight: 7,  cm: [141, 195], kg: [22.1, 35.0], bonus: 250, drain: 22, timer: 7.5, width: 9,  speed: 2.35 }
+    ];
+
+    const JUNK_ITEMS = [
+      { name: "Sepatu Boot Rusak", price: 15, kg: 0.8, pts: 5 },
+      { name: "Kaleng Soda Penyok", price: 10, kg: 0.1, pts: 3 },
+      { name: "Gumpalan Rumput Laut", price: 20, kg: 0.6, pts: 6 },
+      { name: "Ranting Kayu Lapuk", price: 10, kg: 1.2, pts: 4 },
+      { name: "Botol Kaca Kosong", price: 30, kg: 0.4, pts: 8 },
+      { name: "Topi Trainer Sobek", price: 50, kg: 0.2, pts: 10 },
+      { name: "Ban Sepeda Bocor", price: 45, kg: 2.4, pts: 9 },
+      { name: "Ember Plastik Bocor", price: 35, kg: 0.9, pts: 8 },
+      { name: "Kacamata Hitam Retak", price: 80, kg: 0.1, pts: 12 },
+      { name: "Kail Pancing Berkarat", price: 60, kg: 0.1, pts: 10 },
+      { name: "Botol Potion Kosong", price: 120, kg: 0.3, pts: 15 },
+      { name: "Poké Ball Rusak", price: 200, kg: 0.3, pts: 20 }
+    ];
+
+    // --- Pixel Art Sprite Loader & Cache ---
+    const spriteCache = new Map();
+    function getSpriteUrl(dexId, isShiny = false) {
+      return isShiny
+        ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${dexId}.png`
+        : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${dexId}.png`;
+    }
+
+    function getCachedSprite(dexId, isShiny = false) {
+      if (!dexId) return null;
+      const key = `${dexId}_${isShiny ? "s" : "n"}`;
+      if (!spriteCache.has(key)) {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = getSpriteUrl(dexId, isShiny);
+        spriteCache.set(key, img);
+      }
+      return spriteCache.get(key);
+    }
+
+    // Preload Magikarp immediately
+    getCachedSprite(129, false);
+    getCachedSprite(129, true);
+
+    // --- Owlbear Rodeo + Server WebSocket Sync Context ---
+    const ROOM_ID_META_KEY = "com.pokefishing.obr/room_id_v1";
+    let OBR = null;
+    let isOBR = false;
+    let myObrId = null;
+    let myObrName = "Pemain";
+    let myObrRole = "GM";
+    let roomOnlineCount = 1;
+    let ws = null;
+    let wsConnected = false;
+    let activeRoomId = null;
+    let wsOnlineCount = 0;
+    let wsReconnectTimer = null;
+    let wsPingTimer = null;
+
+    // --- Authoritative Shared State ---
+    let state = createDefaultState();
+
+    // --- Shared Live Screen State (mirrored across ALL clients!) ---
+    let live = createIdleLive();
+
+    // --- Local-only Engine State (never synced directly) ---
+    const engine = {
+      isActor: false,        // True ONLY on the device actively running the cast/reel right now
+      chargeDir: 1,
+      pointerDownAt: 0,
+      tapChargeMode: false,
+      waitTimeout: null,
+      autoAdvanceTimeout: null,
+      lastLiveBroadcastAt: 0,
+      lastBeepSec: 99,
+      muted: false,
+      animTime: 0,
+      bannerMsg: "",
+      bannerColor: "#facc15",
+      bannerHideAt: 0
+    };
+
+    function createDefaultState() {
+      return {
+        rev: 1,
+        phase: "lobby",
+        totalRounds: 5,
+        rodRule: "free", // free | old | good | super
+        selectedRod: "old",
+        currentRound: 1,
+        currentTurnIndex: 0,
+        awaitingNextTurn: false,
+        lastResult: null,
+        lastTicker: { text: "Menunggu lemparan pancing pertama...", isShiny: false },
+        players: [
+          makePlayer("p1", null, "Pemain 1", "#ef4444", 15),
+          makePlayer("p2", null, "Pemain 2", "#3b82f6", 12),
+          makePlayer("p3", null, "Pemain 3", "#22c55e", 8)
+        ],
+        history: []
+      };
+    }
+
+    function createIdleLive(rod = "old") {
+      return {
+        phase: "idle", // idle | charging | flying | waiting | hooked | resolved
+        actorClientId: null,
+        rod,
+        chargePower: 0,
+        castProgress: 0,
+        targetBobberX: 255,
+        kind: null, // fish | junk
+        stamina: 100,
+        timer: 8.0,
+        maxTimer: 8.0,
+        attemptsLeft: 3,
+        barPos: 38,
+        barDir: 1,
+        barWidth: 24,
+        barSpeed: 1.2,
+        outcome: null, // full outcome held by actor; revealed to all on resolve
+        resolvedType: null, // fish | shiny | junk | escaped
+        resolvedDexId: null,
+        resolvedName: "",
+        resolvedShiny: false,
+        escapeProgress: 0,
+        splashTimer: 0,
+        jumpProgress: 0
+      };
+    }
+
+    function makePlayer(id, obrId, name, color, initiative, ownerObrId = null) {
+      return {
+        id, obrId, ownerObrId: ownerObrId || obrId || null, name, color, initiative,
+        score: 0, catches: 0, biggestCm: 0, biggestName: "-",
+        shinyCount: 0, escapedCount: 0, junkCount: 0
+      };
+    }
+
+    function isGmUser() {
+      return !isOBR || myObrRole === "GM";
+    }
+
+    function canEditPlayer(player) {
+      if (!player) return false;
+      if (isGmUser()) return true;
+      return Boolean(myObrId && (player.obrId === myObrId || player.ownerObrId === myObrId));
+    }
+
+    // --- 8-bit Audio Engine ---
+    let audioCtx = null;
+    function beep(freq, dur, type = "square", vol = 0.08, delay = 0) {
+      if (engine.muted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + dur);
+      } catch (_) {}
+    }
+
+    const sfx = {
+      cast: () => { beep(220, 0.07, "triangle"); beep(420, 0.09, "triangle", 0.07, 0.06); },
+      perfectCast: () => { beep(520, 0.06, "triangle"); beep(780, 0.08, "triangle", 0.08, 0.06); beep(1040, 0.1, "square", 0.07, 0.12); },
+      splash: () => { beep(160, 0.09, "sawtooth", 0.05); },
+      bite: () => { beep(680, 0.07); beep(940, 0.1, "square", 0.09, 0.08); },
+      hit: () => { beep(520, 0.07); beep(740, 0.08, "square", 0.08, 0.05); },
+      perfect: () => { beep(660, 0.06); beep(880, 0.07, "square", 0.09, 0.05); beep(1180, 0.1, "square", 0.09, 0.11); },
+      miss: () => { beep(180, 0.12, "sawtooth", 0.08); beep(130, 0.14, "sawtooth", 0.08, 0.09); },
+      warn: () => { beep(980, 0.05, "square", 0.06); },
+      escaped: () => { beep(320, 0.1, "sawtooth"); beep(240, 0.12, "sawtooth", 0.08, 0.1); beep(150, 0.2, "sawtooth", 0.08, 0.22); },
+      catchFish: () => { [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.1, "square", 0.08, i * 0.08)); },
+      catchShiny: () => { [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => beep(f, 0.12, "square", 0.1, i * 0.07)); },
+      catchJunk: () => { beep(300, 0.09, "triangle"); beep(250, 0.12, "triangle", 0.07, 0.09); }
+    };
+
+    // --- Dual-Transport Sync (WebSocket Server + Owlbear Rodeo SDK) ---
+    function trimStateForObrMeta(targetState) {
+      if (!targetState) return null;
+      return {
+        ...targetState,
+        history: Array.isArray(targetState.history) ? targetState.history.slice(0, 12) : []
+      };
+    }
+
+    async function persistRoomMetadataIfGM(targetState) {
+      if (!isOBR || !OBR || myObrRole !== "GM") return;
+      try {
+        await OBR.room.setMetadata({ [META_KEY]: trimStateForObrMeta(targetState) });
+      } catch (err) {
+        console.warn("OBR setMetadata warning:", err);
+      }
+    }
+
+    async function sendObrBroadcast(payload) {
+      if (!isOBR || !OBR) return;
+      try {
+        await OBR.broadcast.sendMessage(
+          SYNC_CHANNEL,
+          { ...payload, senderClientId: CLIENT_ID, senderObrId: myObrId },
+          { destination: "ALL" }
+        );
+      } catch (err) {
+        console.warn("OBR broadcast error:", err);
+      }
+    }
+
+    function sendWsJson(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({ ...payload, senderClientId: CLIENT_ID, senderObrId: myObrId }));
+          return true;
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    function applyIncomingState(incomingState, incomingLive = null, senderId = null) {
+      if (!incomingState || !Array.isArray(incomingState.players)) return;
+      if (senderId === CLIENT_ID) {
+        if ((incomingState.rev || 0) > (state.rev || 0)) {
+          state.rev = incomingState.rev;
+        }
+        return;
+      }
+
+      const turnChanged =
+        incomingState.currentRound !== state.currentRound ||
+        incomingState.currentTurnIndex !== state.currentTurnIndex ||
+        incomingState.phase !== state.phase;
+
+      state = incomingState;
+
+      if (incomingLive) {
+        applyRemoteLive(incomingLive);
+      } else if (turnChanged) {
+        clearLocalActorTimers();
+        engine.isActor = false;
+        restoreResolvedLiveFromState();
+      } else if (!engine.isActor) {
+        restoreResolvedLiveFromState();
+      }
+
+      renderAll();
+    }
+
+    function extractReferrerRoomId() {
+      try {
+        const match = (document.referrer || "").match(/\/room\/([a-zA-Z0-9_-]+)/);
+        return match ? `obr_${match[1]}` : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function connectWsRoom(roomId) {
+      if (!roomId) return;
+      if (roomId === activeRoomId && ws && ws.readyState <= 1) return;
+
+      activeRoomId = roomId;
+      clearTimeout(wsReconnectTimer);
+      clearInterval(wsPingTimer);
+      if (ws) {
+        try { ws.close(); } catch (_) {}
+      }
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const params = new URLSearchParams({
+        room: roomId,
+        clientId: CLIENT_ID,
+        obrId: myObrId || "",
+        name: myObrName || "Pemain",
+        role: isOBR ? myObrRole : "LOCAL",
+        ctx: "popover"
+      });
+
+      const socket = new WebSocket(`${proto}//${location.host}/ws?${params.toString()}`);
+      ws = socket;
+
+      socket.addEventListener("open", () => {
+        if (ws !== socket) return;
+        wsConnected = true;
+        document.getElementById("forceSyncBtn").classList.remove("hidden");
+        updateEnvBadge();
+
+        sendWsJson({
+          type: "BOOTSTRAP_STATE",
+          state,
+          live: buildPublicLiveSnapshot()
+        });
+
+        wsPingTimer = setInterval(() => {
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "PING" }));
+          }
+        }, 20000);
+      });
+
+      socket.addEventListener("message", async (evt) => {
+        let msg;
+        try { msg = JSON.parse(evt.data); } catch { return; }
+        if (!msg) return;
+
+        if (msg.type === "WELCOME") {
+          wsOnlineCount = msg.onlineCount || 1;
+          if (msg.state && Array.isArray(msg.state.players)) {
+            const serverAhead =
+              !isOBR ||
+              (msg.state.rev || 0) >= (state.rev || 0) ||
+              (msg.state.phase !== "lobby" && state.phase === "lobby") ||
+              ((msg.state.history?.length || 0) > (state.history?.length || 0)) ||
+              (state.players.length === 3 && !state.players[0].obrId);
+            if (serverAhead) {
+              applyIncomingState(msg.state, msg.live || null, "server");
+            }
+          } else {
+            sendWsJson({
+              type: "BOOTSTRAP_STATE",
+              state,
+              live: buildPublicLiveSnapshot()
+            });
+          }
+          updateEnvBadge();
+        } else if (msg.type === "PRESENCE_UPDATE") {
+          wsOnlineCount = msg.onlineCount || 1;
+          updateEnvBadge();
+        } else if (msg.type === "STATE_SYNC" && msg.state) {
+          if ((msg.state.rev || 0) >= (state.rev || 0) || msg.senderClientId === "server") {
+            applyIncomingState(msg.state, msg.live || null, msg.senderClientId);
+            if (isOBR && myObrRole === "GM" && msg.senderClientId !== CLIENT_ID) {
+              await persistRoomMetadataIfGM(state);
+            }
+          }
+        } else if (msg.type === "LIVE_FRAME" && msg.live && msg.senderClientId !== CLIENT_ID) {
+          applyRemoteLive(msg.live);
+          renderGameControls();
+        } else if (msg.type === "CATCH_ANNOUNCED" && msg.text) {
+          if (isOBR && OBR) {
+            showDedupObrToast(msg.catchId, msg.text, msg.variant || "INFO");
+          }
+        }
+      });
+
+      socket.addEventListener("close", () => {
+        clearInterval(wsPingTimer);
+        if (ws === socket) {
+          wsConnected = false;
+          updateEnvBadge();
+          wsReconnectTimer = setTimeout(() => connectWsRoom(activeRoomId), 2000);
+        }
+      });
+
+      socket.addEventListener("error", () => {
+        try { socket.close(); } catch (_) {}
+      });
+    }
+
+    async function commitState(nextState, alsoBroadcastLive = false) {
+      nextState.rev = (state.rev || 0) + 1;
+      state = nextState;
+      renderAll();
+
+      const liveSnap = alsoBroadcastLive ? buildPublicLiveSnapshot() : null;
+      sendWsJson({
+        type: "STATE_PATCH",
+        state,
+        live: liveSnap
+      });
+
+      if (isOBR && OBR) {
+        await sendObrBroadcast({
+          type: "STATE_PATCH",
+          state,
+          live: liveSnap
+        });
+        await persistRoomMetadataIfGM(state);
+      }
+    }
+
+    function buildPublicLiveSnapshot(extraBanner = null, extraSfx = null) {
+      return {
+        phase: live.phase,
+        actorClientId: live.actorClientId,
+        rod: live.rod,
+        chargePower: Math.round(live.chargePower),
+        castProgress: Number(live.castProgress.toFixed(2)),
+        targetBobberX: Math.round(live.targetBobberX),
+        kind: live.kind,
+        stamina: Number(live.stamina.toFixed(1)),
+        timer: Number(live.timer.toFixed(2)),
+        maxTimer: live.maxTimer,
+        attemptsLeft: live.attemptsLeft,
+        barPos: Number(live.barPos.toFixed(1)),
+        barDir: live.barDir,
+        barWidth: live.barWidth,
+        barSpeed: live.barSpeed,
+        resolvedType: live.resolvedType,
+        resolvedDexId: live.resolvedDexId,
+        resolvedName: live.resolvedName,
+        resolvedShiny: live.resolvedShiny,
+        escapeProgress: Number(live.escapeProgress.toFixed(2)),
+        splashTimer: Number(live.splashTimer.toFixed(2)),
+        jumpProgress: Number(live.jumpProgress.toFixed(2)),
+        banner: extraBanner,
+        sfx: extraSfx
+      };
+    }
+
+    function broadcastLiveFrame(force = false, extraBanner = null, extraSfx = null) {
+      if ((!isOBR || !OBR) && !wsConnected) return;
+      const now = performance.now();
+      if (!force && now - engine.lastLiveBroadcastAt < 80) return;
+      engine.lastLiveBroadcastAt = now;
+      const snap = buildPublicLiveSnapshot(extraBanner, extraSfx);
+      sendWsJson({ type: "LIVE_FRAME", live: snap });
+      if (isOBR && OBR) {
+        sendObrBroadcast({ type: "LIVE_FRAME", live: snap });
+      }
+    }
+
+    function showDedupObrToast(toastId, text, variant = "INFO") {
+      if (!isOBR || !OBR || !text) return;
+      try {
+        const key = "pokefishing_toast_" + (toastId || text);
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+        OBR.notification.show(text, variant);
+      } catch (_) {}
+    }
+
+    async function announceCatchToRoom(text, variant = "INFO", catchId = null) {
+      const id = catchId || (CLIENT_ID + "_" + Date.now());
+      if (isOBR && OBR) {
+        showDedupObrToast(id, text, variant);
+        await sendObrBroadcast({
+          type: "TOAST_ANNOUNCE",
+          catchId: id,
+          toastId: id,
+          text,
+          variant
+        });
+      }
+    }
+
+    function updateEnvBadge() {
+      const badge = document.getElementById("envBadge");
+      const totalOnline = Math.max(roomOnlineCount, wsOnlineCount || 1);
+      if (isOBR && wsConnected) {
+        badge.textContent = `🟢 OBR + Server • ${myObrRole} • ${totalOnline} Online`;
+        badge.className = "badge badge-obr";
+      } else if (isOBR) {
+        badge.textContent = `🟡 OBR Sync • ${myObrRole} • ${roomOnlineCount} Online`;
+        badge.className = "badge badge-obr";
+      } else if (wsConnected) {
+        badge.textContent = `🟢 Server Live • ${wsOnlineCount} Online`;
+        badge.className = "badge badge-obr";
+      } else {
+        badge.textContent = "Mode Lokal (Hotseat)";
+        badge.className = "badge badge-local";
+      }
+    }
+
+    async function loadObrSdk() {
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
+        "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
+      ];
+      for (const url of urls) {
+        try {
+          const mod = await import(url);
+          const sdk = mod.default || mod;
+          if (sdk && typeof sdk.onReady === "function") return sdk;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    async function resolveObrRoomId(meta) {
+      if (typeof OBR.room?.id === "string" && OBR.room.id) {
+        return `obr_${OBR.room.id}`;
+      }
+      if (meta && typeof meta[ROOM_ID_META_KEY] === "string" && meta[ROOM_ID_META_KEY]) {
+        return meta[ROOM_ID_META_KEY];
+      }
+      const refRoom = extractReferrerRoomId();
+      if (refRoom) {
+        if (myObrRole === "GM") {
+          try { await OBR.room.setMetadata({ [ROOM_ID_META_KEY]: refRoom }); } catch (_) {}
+        }
+        return refRoom;
+      }
+      if (myObrRole === "GM") {
+        const generated = "obr_room_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        try { await OBR.room.setMetadata({ [ROOM_ID_META_KEY]: generated }); } catch (_) {}
+        await sendObrBroadcast({ type: "ROOM_ID_ANNOUNCE", roomId: generated });
+        return generated;
+      }
+      return null;
+    }
+
+    async function initOBR() {
+      OBR = await loadObrSdk();
+      if (!OBR || !OBR.isAvailable) {
+        const urlRoom = new URLSearchParams(location.search).get("room");
+        connectWsRoom(urlRoom || "pokefishing_shared_room");
+        return;
+      }
+
+      OBR.onReady(async () => {
+        isOBR = true;
+        myObrId = await OBR.player.getId();
+        myObrName = (await OBR.player.getName()) || "Pemain";
+        myObrRole = await OBR.player.getRole();
+        const party = await OBR.party.getPlayers();
+        roomOnlineCount = party.length + 1;
+
+        document.getElementById("syncObrBtn").classList.remove("hidden");
+        document.getElementById("forceSyncBtn").classList.remove("hidden");
+        updateEnvBadge();
+
+        // 1. Load persistent room state & resolve shared OBR Room ID
+        let initialMeta = null;
+        try {
+          initialMeta = await OBR.room.getMetadata();
+          if (initialMeta && initialMeta[META_KEY] && initialMeta[META_KEY].players) {
+            state = initialMeta[META_KEY];
+            restoreResolvedLiveFromState();
+          } else if (myObrRole === "GM") {
+            await importObrRoomPlayers(false);
+            await persistRoomMetadataIfGM(state);
+          }
+        } catch (_) {}
+
+        const obrRoomId = await resolveObrRoomId(initialMeta);
+        if (obrRoomId) {
+          connectWsRoom(obrRoomId);
+        } else {
+          await sendObrBroadcast({ type: "REQUEST_ROOM_ID" });
+        }
+
+        // 2. Listen to live party changes
+        OBR.party.onChange((newParty) => {
+          roomOnlineCount = newParty.length + 1;
+          updateEnvBadge();
+        });
+
+        // 3. Listen to room metadata changes (for GM saves & late joins)
+        OBR.room.onMetadataChange((newMeta) => {
+          if (!newMeta) return;
+          if (typeof newMeta[ROOM_ID_META_KEY] === "string" && newMeta[ROOM_ID_META_KEY] && newMeta[ROOM_ID_META_KEY] !== activeRoomId) {
+            connectWsRoom(newMeta[ROOM_ID_META_KEY]);
+          }
+          const incoming = newMeta[META_KEY];
+          if (!incoming || !incoming.players) return;
+          if ((incoming.rev || 0) > (state.rev || 0)) {
+            state = incoming;
+            if (!engine.isActor) {
+              restoreResolvedLiveFromState();
+            }
+            renderAll();
+          }
+        });
+
+        // 4. Listen to REAL-TIME OBR broadcast bus (secondary transport alongside WebSocket!)
+        OBR.broadcast.onMessage(SYNC_CHANNEL, async (event) => {
+          const msg = event.data;
+          if (!msg || msg.senderClientId === CLIENT_ID) return;
+
+          if (msg.type === "ROOM_ID_ANNOUNCE" && msg.roomId && msg.roomId !== activeRoomId) {
+            connectWsRoom(msg.roomId);
+          } else if (msg.type === "REQUEST_ROOM_ID" && activeRoomId && myObrRole === "GM") {
+            await sendObrBroadcast({ type: "ROOM_ID_ANNOUNCE", roomId: activeRoomId });
+          } else if (msg.type === "STATE_PATCH" && msg.state) {
+            if ((msg.state.rev || 0) >= (state.rev || 0)) {
+              applyIncomingState(msg.state, msg.live || null, msg.senderClientId);
+              if (myObrRole === "GM") {
+                await persistRoomMetadataIfGM(state);
+              }
+            }
+          } else if (msg.type === "LIVE_FRAME" && msg.live) {
+            applyRemoteLive(msg.live);
+            renderGameControls();
+          } else if (msg.type === "TOAST_ANNOUNCE" && msg.text) {
+            showDedupObrToast(msg.catchId || msg.toastId, msg.text, msg.variant || "INFO");
+          } else if (msg.type === "REQUEST_SYNC") {
+            if (myObrRole === "GM" || engine.isActor || (state.rev || 0) > 1) {
+              await sendObrBroadcast({
+                type: "FULL_SYNC",
+                state,
+                live: buildPublicLiveSnapshot()
+              });
+            }
+          } else if (msg.type === "FULL_SYNC" && msg.state) {
+            if ((msg.state.rev || 0) >= (state.rev || 0)) {
+              applyIncomingState(msg.state, msg.live || null, msg.senderClientId);
+            }
+          }
+        });
+
+        // Ask room for latest live frame in case someone is mid-cast right now
+        await sendObrBroadcast({ type: "REQUEST_SYNC" });
+        renderAll();
+      });
+    }
+
+    function restoreResolvedLiveFromState() {
+      live = createIdleLive(state.selectedRod || "old");
+      if (state.awaitingNextTurn && state.lastResult) {
+        const r = state.lastResult;
+        live.phase = "resolved";
+        live.resolvedType = r.type;
+        live.resolvedDexId = r.dexId || null;
+        live.resolvedName = r.speciesName || r.title;
+        live.resolvedShiny = Boolean(r.isShiny);
+        live.jumpProgress = 1;
+        live.escapeProgress = r.type === "escaped" ? 1 : 0;
+        if (r.dexId) getCachedSprite(r.dexId, r.isShiny);
+      }
+    }
+
+    function applyRemoteLive(snap) {
+      if (engine.isActor && snap.actorClientId !== CLIENT_ID && snap.phase !== "idle") {
+        clearLocalActorTimers();
+        engine.isActor = false;
+      }
+      Object.assign(live, snap);
+      if (snap.resolvedDexId) {
+        getCachedSprite(snap.resolvedDexId, snap.resolvedShiny);
+      }
+      if (snap.banner && snap.banner.msg) {
+        showBanner(snap.banner.msg, snap.banner.color || "#facc15");
+      }
+      if (snap.sfx && sfx[snap.sfx]) {
+        sfx[snap.sfx]();
+      }
+    }
+
+    async function importObrRoomPlayers(shouldCommit = true) {
+      if (!isOBR || !OBR) return;
+      if (shouldCommit && !isGmUser()) return;
+      const party = await OBR.party.getPlayers();
+      const meName = (await OBR.player.getName()) || "GM";
+      const meColor = (await OBR.player.getColor()) || "#ef4444";
+      const list = [{ id: myObrId, name: meName, color: meColor }, ...party];
+
+      const imported = list.map((p, idx) => {
+        const existing = state.players.find((x) => x.obrId === p.id);
+        return makePlayer(
+          "obr_" + p.id.slice(0, 8),
+          p.id,
+          p.name || `Pemain ${idx + 1}`,
+          p.color || PALETTE_COLORS[idx % PALETTE_COLORS.length],
+          existing ? existing.initiative : Math.floor(Math.random() * 20) + 1,
+          p.id
+        );
+      });
+
+      const next = structuredClone(state);
+      next.players = imported;
+      if (shouldCommit) await commitState(next);
+      else state = next;
+    }
+
+    // --- DOM Refs ---
+    const el = {
+      lobbyView: document.getElementById("lobbyView"),
+      gameView: document.getElementById("gameView"),
+      podiumView: document.getElementById("podiumView"),
+      resetBtn: document.getElementById("resetBtn"),
+      muteBtn: document.getElementById("muteBtn"),
+      forceSyncBtn: document.getElementById("forceSyncBtn"),
+      lobbyPlayers: document.getElementById("lobbyPlayers"),
+      newNameInput: document.getElementById("newNameInput"),
+      newInitInput: document.getElementById("newInitInput"),
+      roundSelect: document.getElementById("roundSelect"),
+      rodRuleSelect: document.getElementById("rodRuleSelect"),
+      broadcastTicker: document.getElementById("broadcastTicker"),
+      tickerText: document.getElementById("tickerText"),
+      turnIndicator: document.getElementById("turnIndicator"),
+      roundIndicator: document.getElementById("roundIndicator"),
+      rodOldBtn: document.getElementById("rodOldBtn"),
+      rodGoodBtn: document.getElementById("rodGoodBtn"),
+      rodSuperBtn: document.getElementById("rodSuperBtn"),
+      spectatorPill: document.getElementById("spectatorPill"),
+      castControls: document.getElementById("castControls"),
+      powerLabel: document.getElementById("powerLabel"),
+      powerMask: document.getElementById("powerMask"),
+      castBtn: document.getElementById("castBtn"),
+      turnLockHint: document.getElementById("turnLockHint"),
+      minigamePanel: document.getElementById("minigamePanel"),
+      fishMeters: document.getElementById("fishMeters"),
+      junkMeters: document.getElementById("junkMeters"),
+      staminaText: document.getElementById("staminaText"),
+      staminaFill: document.getElementById("staminaFill"),
+      timerText: document.getElementById("timerText"),
+      timerFill: document.getElementById("timerFill"),
+      attemptsText: document.getElementById("attemptsText"),
+      greenZone: document.getElementById("greenZone"),
+      reelBtn: document.getElementById("reelBtn"),
+      resultPanel: document.getElementById("resultPanel"),
+      resultBox: document.getElementById("resultBox"),
+      nextTurnBtn: document.getElementById("nextTurnBtn"),
+      autoAdvanceHint: document.getElementById("autoAdvanceHint"),
+      leaderboardList: document.getElementById("leaderboardList"),
+      historyList: document.getElementById("historyList"),
+      tabBoard: document.getElementById("tabBoard"),
+      tabHistory: document.getElementById("tabHistory"),
+      podiumRanking: document.getElementById("podiumRanking"),
+      podiumAwards: document.getElementById("podiumAwards"),
+      floatingBanner: document.getElementById("floatingBanner")
+    };
+
+    function showBanner(msg, color = "#facc15") {
+      el.floatingBanner.textContent = msg;
+      el.floatingBanner.style.color = color;
+      el.floatingBanner.style.borderColor = color;
+      el.floatingBanner.classList.add("show");
+      clearTimeout(el.floatingBanner._t);
+      el.floatingBanner._t = setTimeout(() => el.floatingBanner.classList.remove("show"), 1300);
+    }
+
+    function canActOnCurrentTurn() {
+      const active = state.players[state.currentTurnIndex];
+      if (!active) return false;
+      if (!isOBR) return true;
+      const ownerId = active.obrId || active.ownerObrId;
+      if (ownerId) {
+        return ownerId === myObrId;
+      }
+      return myObrRole === "GM";
+    }
+
+    function clearLocalActorTimers() {
+      clearTimeout(engine.waitTimeout);
+      clearTimeout(engine.autoAdvanceTimeout);
+      engine.waitTimeout = null;
+      engine.autoAdvanceTimeout = null;
+      engine.tapChargeMode = false;
+    }
+
+    function getActiveRod() {
+      if (state.rodRule !== "free") return state.rodRule;
+      return state.selectedRod || "old";
+    }
+
+    // --- Outcome Generator (Rod + Cast Power + 0.01% Shiny + Junk <= ₽200) ---
+    function rollOutcome(rodId, powerPct) {
+      // Junk probability adjusted by Cast Power
+      let junkChance = 25.0;
+      let sizeMult = 1.0;
+      let rareBoost = 1.0;
+
+      if (powerPct < 40) {
+        junkChance = 38.0;
+        sizeMult = 0.90;
+      } else if (powerPct >= 88) {
+        junkChance = 10.0;
+        sizeMult = 1.15;
+        rareBoost = 1.5;
+      }
+
+      const roll = Math.random() * 100;
+      const isShiny = Math.random() * 100 < 0.01; // 0.01% Shiny chance!
+
+      // Junk check (Shiny overrides junk if 0.01% hits!)
+      if (!isShiny && roll < junkChance) {
+        const item = JUNK_ITEMS[Math.floor(Math.random() * JUNK_ITEMS.length)];
+        return { kind: "junk", item };
+      }
+
+      // Old Rod: Magikarp with 4 size sub-tiers
+      if (rodId === "old") {
+        const totalW = OLD_ROD_MAGIKARP_SUBS.reduce((s, t) => s + t.weight * (t.rarity === "Rare" || t.rarity === "Very Rare" ? rareBoost : 1), 0);
+        let r = Math.random() * totalW;
+        let sub = OLD_ROD_MAGIKARP_SUBS[0];
+        for (const s of OLD_ROD_MAGIKARP_SUBS) {
+          r -= s.weight * (s.rarity === "Rare" || s.rarity === "Very Rare" ? rareBoost : 1);
+          if (r <= 0) { sub = s; break; }
+        }
+        const cm = Math.round((sub.cm[0] + Math.random() * (sub.cm[1] - sub.cm[0])) * sizeMult);
+        const kg = Number(((sub.kg[0] + Math.random() * (sub.kg[1] - sub.kg[0])) * sizeMult).toFixed(1));
+        const base = cm * 1.5 + kg * 12 + sub.bonus + (isShiny ? 500 : 0);
+        const score = Math.round(isShiny ? base * 10 : base);
+        return {
+          kind: "fish",
+          dexId: 129,
+          speciesName: isShiny ? "SHINY Magikarp Emas" : sub.label,
+          category: "Old Rod • SR 1/4",
+          rarity: isShiny ? "Mythic Shiny (0.01%)" : sub.rarity,
+          cm, kg, score, isShiny,
+          drain: isShiny ? 18 : sub.drain,
+          timer: isShiny ? 6.8 : sub.timer,
+          width: isShiny ? 6 : sub.width,
+          speed: isShiny ? 2.85 : sub.speed
+        };
+      }
+
+      // Good Rod / Super Rod from Excel pools
+      const rodCfg = ROD_META[rodId];
+      const pool = ROD_POOLS[rodId];
+      const tiers = Object.entries(rodCfg.weights).map(([t, w]) => {
+        const boosted = (t === "Rare" || t === "Very Rare" || t === "Ultra Rare (Starter)") ? w * rareBoost : w;
+        return [t, boosted];
+      });
+      const totalTierW = tiers.reduce((sum, [, w]) => sum + w, 0);
+      let tr = Math.random() * totalTierW;
+      let chosenTier = tiers[0][0];
+      for (const [t, w] of tiers) {
+        tr -= w;
+        if (tr <= 0) { chosenTier = t; break; }
+      }
+
+      const candidates = pool.filter((p) => p.t === chosenTier);
+      const sp = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+      const st = TIER_STATS[chosenTier] || TIER_STATS["Common"];
+      const rodBonusMult = rodId === "super" ? 1.35 : 1.0;
+
+      const cm = Math.round((st.cm[0] + Math.random() * (st.cm[1] - st.cm[0])) * sizeMult);
+      const kg = Number(((st.kg[0] + Math.random() * (st.kg[1] - st.kg[0])) * sizeMult).toFixed(1));
+      const base = (cm * 1.4 + kg * 8 + st.bonus) * rodBonusMult + (isShiny ? 500 : 0);
+      const score = Math.round(isShiny ? base * 10 : base);
+
+      return {
+        kind: "fish",
+        dexId: sp.id,
+        speciesName: isShiny ? `SHINY ${sp.n}` : sp.n,
+        category: sp.c,
+        rarity: isShiny ? "Mythic Shiny (0.01%)" : chosenTier,
+        cm, kg, score, isShiny,
+        drain: isShiny ? 16 : st.drain,
+        timer: isShiny ? 6.6 : st.timer,
+        width: isShiny ? 6 : st.width,
+        speed: isShiny ? 2.85 : st.speed
+      };
+    }
+
+    // --- Power Charge & Cast Flow ---
+    function beginPowerCharge() {
+      if (state.phase !== "playing" || state.awaitingNextTurn || !canActOnCurrentTurn()) return;
+      if (live.phase !== "idle") return;
+
+      engine.isActor = true;
+      engine.chargeDir = 1;
+      engine.pointerDownAt = performance.now();
+      live = createIdleLive(getActiveRod());
+      live.phase = "charging";
+      live.actorClientId = CLIENT_ID;
+      live.chargePower = 6;
+      renderGameControls();
+      broadcastLiveFrame(true, { msg: "⚡ Mengisi Power Lemparan...", color: "#38bdf8" });
+    }
+
+    function releasePowerCast() {
+      if (!engine.isActor || live.phase !== "charging") return;
+
+      const power = Math.max(8, Math.min(100, Math.round(live.chargePower)));
+      const isPerfectCast = power >= 88;
+      live.phase = "flying";
+      live.chargePower = power;
+      live.castProgress = 0;
+      live.targetBobberX = 152 + (power / 100) * 195;
+      engine.tapChargeMode = false;
+
+      if (isPerfectCast) {
+        sfx.perfectCast();
+        showBanner(`🔥 PERFECT CAST ${power}%! (Air Dalam)`, "#facc15");
+      } else {
+        sfx.cast();
+        showBanner(`🎣 Lemparan ${power}%!`, "#38bdf8");
+      }
+
+      renderGameControls();
+      broadcastLiveFrame(
+        true,
+        { msg: isPerfectCast ? `🔥 PERFECT CAST ${power}%!` : `🎣 Lemparan ${power}%!`, color: isPerfectCast ? "#facc15" : "#38bdf8" },
+        isPerfectCast ? "perfectCast" : "cast"
+      );
+
+      // After bobber finishes flying (~450ms), switch to waiting then bite!
+      const waitMs = 1150 + Math.random() * 1450;
+      engine.waitTimeout = setTimeout(() => {
+        if (!engine.isActor) return;
+        const outcome = rollOutcome(live.rod, power);
+        live.outcome = outcome;
+        live.kind = outcome.kind;
+        live.phase = "hooked";
+        live.splashTimer = 0.7;
+
+        // Preload caught sprite silently while fighting silhouette!
+        if (outcome.kind === "fish") {
+          getCachedSprite(outcome.dexId, outcome.isShiny);
+          live.stamina = 100;
+          live.timer = outcome.timer;
+          live.maxTimer = outcome.timer;
+          live.barWidth = outcome.width;
+          live.barSpeed = outcome.speed;
+          engine.lastBeepSec = Math.ceil(outcome.timer);
+        } else {
+          live.attemptsLeft = 3;
+          live.barWidth = 26;
+          live.barSpeed = 1.15;
+        }
+
+        live.barPos = Math.random() * (100 - live.barWidth);
+        live.barDir = Math.random() > 0.5 ? 1 : -1;
+
+        sfx.bite();
+        showBanner("⚡ ADA YANG MENYAMBAR!", "#facc15");
+        renderGameControls();
+        broadcastLiveFrame(true, { msg: "⚡ ADA YANG MENYAMBAR!", color: "#facc15" }, "bite");
+      }, 480 + waitMs);
+    }
+
+    function handleReelClick() {
+      if (!engine.isActor || live.phase !== "hooked" || !live.outcome) return;
+
+      const center = live.barPos + live.barWidth / 2;
+      const dist = Math.abs(center - 50);
+      const isHit = dist <= live.barWidth / 2;
+      const isPerfect = dist <= (live.barWidth / 2) * 0.28;
+
+      if (live.outcome.kind === "fish") {
+        if (isHit) {
+          const drain = live.outcome.drain * (isPerfect ? 1.25 : 1);
+          live.stamina = Math.max(0, live.stamina - drain);
+          live.splashTimer = 0.4;
+          if (isPerfect) {
+            live.timer = Math.min(live.maxTimer, live.timer + 0.35);
+            sfx.perfect();
+            showBanner("✨ TARIKAN SEMPURNA! +0.35s", "#fef08a");
+            broadcastLiveFrame(true, { msg: "✨ TARIKAN SEMPURNA!", color: "#fef08a" }, "perfect");
+          } else {
+            sfx.hit();
+            showBanner("KENA! Kuras staminanya!", "#86efac");
+            broadcastLiveFrame(true, { msg: "KENA!", color: "#86efac" }, "hit");
+          }
+          if (live.stamina <= 0) {
+            resolveTurn("caught");
+            return;
+          }
+        } else {
+          live.timer = Math.max(0, live.timer - 1.0);
+          live.stamina = Math.min(100, live.stamina + 8);
+          sfx.miss();
+          showBanner("MELESET! -1.0s & +8% Stamina", "#fca5a5");
+          broadcastLiveFrame(true, { msg: "MELESET! -1.0s", color: "#fca5a5" }, "miss");
+          if (live.timer <= 0) {
+            resolveTurn("escaped");
+            return;
+          }
+        }
+      } else {
+        if (isHit) {
+          sfx.hit();
+          resolveTurn("caught");
+          return;
+        } else {
+          live.attemptsLeft -= 1;
+          sfx.miss();
+          showBanner(`MELESET! Sisa ${live.attemptsLeft}`, "#fca5a5");
+          broadcastLiveFrame(true, { msg: `MELESET! Sisa ${live.attemptsLeft}`, color: "#fca5a5" }, "miss");
+          if (live.attemptsLeft <= 0) {
+            resolveTurn("escaped");
+            return;
+          }
+        }
+      }
+      renderMinigameMeters();
+    }
+
+    async function resolveTurn(status) {
+      clearLocalActorTimers();
+      live.phase = "resolved";
+      live.jumpProgress = 0;
+
+      const next = structuredClone(state);
+      const active = next.players[next.currentTurnIndex];
+      const rodLabel = ROD_META[live.rod]?.name || "Rod";
+      let result = null;
+      let toastMsg = "";
+      let toastVariant = "INFO";
+      let endSfx = "catchFish";
+
+      if (status === "escaped") {
+        live.resolvedType = "escaped";
+        live.resolvedDexId = null;
+        live.resolvedName = "IKAN LEPAS!";
+        live.resolvedShiny = false;
+        live.escapeProgress = 0.01;
+        endSfx = "escaped";
+        sfx.escaped();
+
+        active.escapedCount += 1;
+        result = {
+          type: "escaped",
+          dexId: null,
+          speciesName: "IKAN LEPAS!",
+          title: "💨 IKAN LEPAS!",
+          detail: `${rodLabel} (${live.chargePower}%) • Benang mengendur!`,
+          rarity: "Lepas",
+          scoreDelta: 0,
+          isShiny: false
+        };
+        toastMsg = `💨 ${active.name} kehilangan tangkapan saat memakai ${rodLabel}!`;
+        toastVariant = "WARNING";
+      } else if (live.outcome.kind === "fish") {
+        const o = live.outcome;
+        live.resolvedType = o.isShiny ? "shiny" : "fish";
+        live.resolvedDexId = o.dexId;
+        live.resolvedName = o.speciesName;
+        live.resolvedShiny = o.isShiny;
+        getCachedSprite(o.dexId, o.isShiny);
+
+        if (o.isShiny) {
+          endSfx = "catchShiny";
+          sfx.catchShiny();
+          active.shinyCount += 1;
+        } else {
+          endSfx = "catchFish";
+          sfx.catchFish();
+        }
+
+        active.catches += 1;
+        active.score += o.score;
+        if (o.cm > active.biggestCm) {
+          active.biggestCm = o.cm;
+          active.biggestName = `${o.speciesName} (${o.cm} cm)`;
+        }
+
+        result = {
+          type: o.isShiny ? "shiny" : "fish",
+          dexId: o.dexId,
+          speciesName: o.speciesName,
+          title: `${o.isShiny ? "✨ " : ""}${o.speciesName}`,
+          detail: `${o.cm} cm • ${o.kg} kg • ${rodLabel} (${live.chargePower}%)`,
+          rarity: o.rarity,
+          scoreDelta: o.score,
+          isShiny: o.isShiny
+        };
+
+        toastMsg = o.isShiny
+          ? `🌟 LEGENDARIS! ${active.name} menangkap ${o.speciesName} (${o.cm} cm, +${o.score} poin)!`
+          : `🎣 ${active.name} menangkap ${o.speciesName} (${o.cm} cm, ${o.kg} kg) [${o.rarity}] +${o.score} poin!`;
+        toastVariant = o.isShiny ? "SUCCESS" : "INFO";
+      } else {
+        const item = live.outcome.item;
+        live.resolvedType = "junk";
+        live.resolvedDexId = null;
+        live.resolvedName = item.name;
+        live.resolvedShiny = false;
+        endSfx = "catchJunk";
+        sfx.catchJunk();
+
+        active.junkCount += 1;
+        active.score += item.pts;
+        result = {
+          type: "junk",
+          dexId: null,
+          speciesName: item.name,
+          title: `🥾 ${item.name}`,
+          detail: `Nilai ₽${item.price} • ${item.kg} kg • ${rodLabel} (${live.chargePower}%)`,
+          rarity: "Sampah / Random",
+          scoreDelta: item.pts,
+          isShiny: false
+        };
+        toastMsg = `🥾 ${active.name} menarik ${item.name} (₽${item.price}) +${item.pts} poin`;
+        toastVariant = "DEFAULT";
+      }
+
+      const catchId = CLIENT_ID + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      next.history.unshift({
+        catchId,
+        round: next.currentRound,
+        playerName: active.name,
+        playerColor: active.color,
+        dexId: result.dexId,
+        isShiny: result.isShiny,
+        title: result.title,
+        detail: result.detail,
+        rarity: result.rarity,
+        scoreDelta: result.scoreDelta
+      });
+      if (next.history.length > 35) next.history.pop();
+
+      next.lastResult = { catchId, playerName: active.name, ...result };
+      next.lastTicker = { text: toastMsg, isShiny: result.isShiny };
+      next.awaitingNextTurn = true;
+      engine.isActor = false;
+
+      // Authoritative Server + OBR Dual-Sync simultaneously!
+      next.rev = (state.rev || 0) + 1;
+      state = next;
+      renderAll();
+
+      const liveSnap = buildPublicLiveSnapshot(
+        { msg: result.title, color: result.isShiny ? "#facc15" : "#86efac" },
+        endSfx
+      );
+
+      sendWsJson({
+        type: "TURN_RESOLVE",
+        catchId,
+        state,
+        live: liveSnap,
+        toastMsg,
+        toastVariant
+      });
+
+      if (isOBR && OBR) {
+        await sendObrBroadcast({
+          type: "STATE_PATCH",
+          state,
+          live: liveSnap
+        });
+        await persistRoomMetadataIfGM(state);
+      }
+      await announceCatchToRoom(toastMsg, toastVariant, catchId);
+
+      // If running offline without WebSocket server, auto-advance locally after 2.8s
+      if (!wsConnected) {
+        engine.autoAdvanceTimeout = setTimeout(() => {
+          if (state.phase === "playing" && state.awaitingNextTurn) {
+            advanceTurn();
+          }
+        }, 2800);
+      }
+    }
+
+    async function advanceTurn() {
+      const next = structuredClone(state);
+      next.awaitingNextTurn = false;
+      next.lastResult = null;
+      next.currentTurnIndex += 1;
+
+      if (next.currentTurnIndex >= next.players.length) {
+        next.currentTurnIndex = 0;
+        next.currentRound += 1;
+        if (next.totalRounds > 0 && next.currentRound > next.totalRounds) {
+          next.phase = "podium";
+        }
+      }
+
+      clearLocalActorTimers();
+      engine.isActor = false;
+      live = createIdleLive(next.rodRule === "free" ? next.selectedRod : next.rodRule);
+      await commitState(next, true);
+    }
+
+    // --- UI Rendering ---
+    function renderAll() {
+      el.lobbyView.classList.toggle("hidden", state.phase !== "lobby");
+      el.gameView.classList.toggle("hidden", state.phase !== "playing");
+      el.podiumView.classList.toggle("hidden", state.phase !== "podium");
+      el.resetBtn.classList.toggle("hidden", state.phase === "lobby" || !isGmUser());
+
+      if (state.phase === "lobby") renderLobby();
+      if (state.phase === "playing") {
+        renderTicker();
+        renderGameHeader();
+        renderGameControls();
+        renderLeaderboard();
+        renderHistory();
+      }
+      if (state.phase === "podium") renderPodium();
+    }
+
+    function renderTicker() {
+      const t = state.lastTicker || { text: "Menunggu lemparan pancing...", isShiny: false };
+      el.tickerText.textContent = t.text;
+      el.broadcastTicker.className = "ticker" + (t.isShiny ? " shiny-ticker" : "");
+    }
+
+    function renderLobby() {
+      const gm = isGmUser();
+      el.roundSelect.value = String(state.totalRounds);
+      el.rodRuleSelect.value = state.rodRule || "free";
+      el.roundSelect.disabled = !gm;
+      el.rodRuleSelect.disabled = !gm;
+
+      document.getElementById("syncObrBtn").classList.toggle("hidden", !isOBR || !gm);
+      document.getElementById("rollAllInitBtn").classList.toggle("hidden", !gm);
+
+      const startBtn = document.getElementById("startGameBtn");
+      startBtn.disabled = !gm;
+      startBtn.textContent = gm ? "MULAI LOMBA MANCING" : "⏳ MENUNGGU GM/DM MEMULAI...";
+
+      const roleHint = document.getElementById("lobbyRoleHint");
+      if (roleHint) {
+        roleHint.textContent = gm
+          ? "👑 GM/DM: Anda mengatur jumlah ronde, aturan rod & memulai lomba."
+          : "🎲 Player: Roll d20 untuk karaktermu sendiri. Hanya GM/DM yang bisa atur ronde & mulai.";
+      }
+
+      el.lobbyPlayers.innerHTML = "";
+
+      state.players.forEach((p, idx) => {
+        const editable = canEditPlayer(p);
+        const isMine = isOBR && myObrId && (p.obrId === myObrId || p.ownerObrId === myObrId);
+        const div = document.createElement("div");
+        div.className = "player-item" + (isMine ? " active-turn" : "");
+        div.innerHTML = `
+          <span class="dot" style="background:${p.color}"></span>
+          <span style="flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${escapeHtml(p.name)}${isMine ? ' <span style="font-size:9px;color:#facc15;">(Kamu)</span>' : p.obrId ? ' <span style="font-size:9px;color:#38bdf8;">[OBR]</span>' : ""}
+          </span>
+          <span style="font-size:10px;color:var(--muted);">Init:</span>
+          <input type="number" value="${p.initiative}" min="1" max="30" data-init-idx="${idx}" ${editable ? "" : "disabled"} />
+          <button class="btn-sm" data-roll-idx="${idx}" title="Roll d20 untuk ${escapeHtml(p.name)}" ${editable ? "" : "disabled"}>🎲</button>
+          ${editable ? `<button class="btn-danger" data-del-idx="${idx}" ${state.players.length <= 1 ? "disabled" : ""}>✕</button>` : ""}
+        `;
+        el.lobbyPlayers.appendChild(div);
+      });
+
+      el.lobbyPlayers.querySelectorAll("[data-init-idx]").forEach((inp) => {
+        inp.addEventListener("change", async (e) => {
+          const i = Number(e.target.dataset.initIdx);
+          if (!canEditPlayer(state.players[i])) return;
+          const next = structuredClone(state);
+          next.players[i].initiative = Math.max(1, Math.min(30, Number(e.target.value) || 1));
+          await commitState(next);
+        });
+      });
+
+      el.lobbyPlayers.querySelectorAll("[data-roll-idx]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          const i = Number(e.currentTarget.dataset.rollIdx);
+          if (!canEditPlayer(state.players[i])) return;
+          const rolled = Math.floor(Math.random() * 20) + 1;
+          sfx.cast();
+          const next = structuredClone(state);
+          next.players[i].initiative = rolled;
+          await commitState(next);
+        });
+      });
+
+      el.lobbyPlayers.querySelectorAll("[data-del-idx]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          const i = Number(e.currentTarget.dataset.delIdx);
+          if (!canEditPlayer(state.players[i]) || state.players.length <= 1) return;
+          const next = structuredClone(state);
+          next.players.splice(i, 1);
+          await commitState(next);
+        });
+      });
+    }
+
+    function renderGameHeader() {
+      const active = state.players[state.currentTurnIndex];
+      if (!active) return;
+      el.turnIndicator.innerHTML = `<span class="dot" style="display:inline-block;background:${active.color};margin-right:6px;"></span>Giliran: ${escapeHtml(active.name)}`;
+      el.roundIndicator.textContent = state.totalRounds > 0
+        ? `Ronde ${state.currentRound}/${state.totalRounds}`
+        : `Ronde ${state.currentRound} (Bebas)`;
+
+      const currentRod = live.phase === "idle" ? getActiveRod() : live.rod;
+      const canChangeRod = canActOnCurrentTurn() && state.rodRule === "free" && live.phase === "idle" && !state.awaitingNextTurn;
+
+      [
+        [el.rodOldBtn, "old", "active-old"],
+        [el.rodGoodBtn, "good", "active-good"],
+        [el.rodSuperBtn, "super", "active-super"]
+      ].forEach(([btn, id, cls]) => {
+        btn.className = "rod-btn" + (currentRod === id ? " " + cls : "");
+        btn.disabled = !canChangeRod && currentRod !== id;
+      });
+    }
+
+    function renderGameControls() {
+      const allowed = canActOnCurrentTurn();
+      const active = state.players[state.currentTurnIndex];
+      const isSpectatingLive = !engine.isActor && (live.phase === "charging" || live.phase === "flying" || live.phase === "waiting" || live.phase === "hooked");
+
+      el.spectatorPill.classList.toggle("hidden", !isSpectatingLive);
+      el.castControls.classList.toggle("hidden", live.phase === "hooked" || state.awaitingNextTurn);
+      el.minigamePanel.classList.toggle("hidden", live.phase !== "hooked");
+      el.resultPanel.classList.toggle("hidden", !state.awaitingNextTurn);
+
+      if (!state.awaitingNextTurn && live.phase !== "hooked") {
+        const p = Math.round(live.chargePower || 0);
+        el.powerMask.style.width = `${100 - p}%`;
+        el.castBtn.classList.toggle("hidden", !allowed);
+
+        if (live.phase === "charging") {
+          el.powerLabel.textContent = p >= 88 ? `${p}% • 🔥 AIR DALAM!` : p >= 40 ? `${p}% • Sedang` : `${p}% • Dekat`;
+          el.powerLabel.style.color = p >= 88 ? "#facc15" : p >= 40 ? "#86efac" : "#38bdf8";
+          el.castBtn.classList.add("charging");
+          el.castBtn.disabled = !engine.isActor;
+          el.castBtn.textContent = "🎯 LEPAS / KLIK UNTUK LEMPAR!";
+        } else if (live.phase === "flying" || live.phase === "waiting") {
+          el.powerLabel.textContent = `${p}% • Pelampung di air`;
+          el.powerLabel.style.color = "#bae6fd";
+          el.castBtn.classList.remove("charging");
+          el.castBtn.disabled = true;
+          el.castBtn.textContent = "⏳ Menunggu Pokémon menyambar...";
+        } else {
+          el.powerLabel.textContent = allowed ? "0% • Tahan tombol untuk isi power" : `Menunggu giliran ${active?.name || "pemain aktif"}...`;
+          el.powerLabel.style.color = "#94a3b8";
+          el.castBtn.classList.remove("charging");
+          el.castBtn.disabled = !allowed;
+          el.castBtn.textContent = "🎣 TAHAN / KLIK UNTUK LEMPAR! (SPASI)";
+        }
+
+        el.turnLockHint.textContent = allowed
+          ? "Zona Emas (88–100%) = Air Dalam: lebih jarang sampah & ikan lebih langka!"
+          : `⏳ Menunggu giliran ${active?.name || "pemain aktif"} melempar umpan...`;
+      }
+
+      if (live.phase === "hooked") {
+        renderMinigameMeters();
+        el.reelBtn.disabled = !engine.isActor;
+        el.reelBtn.textContent = engine.isActor
+          ? "⚡ TARIK! (SPASI)"
+          : `👀 ${active?.name || "Pemain"} sedang menarik...`;
+      }
+
+      if (state.awaitingNextTurn && state.lastResult) {
+        const r = state.lastResult;
+        el.resultBox.className = "result-box" + (r.isShiny ? " shiny" : r.type === "escaped" ? " escaped" : "");
+        const spriteHtml = r.dexId
+          ? `<img class="sprite-lg" src="${getSpriteUrl(r.dexId, r.isShiny)}" alt="${escapeHtml(r.speciesName)}" />`
+          : `<div class="sprite-lg" style="display:flex;align-items:center;justify-content:center;font-size:28px;">${r.type === "escaped" ? "💨" : "🥾"}</div>`;
+
+        el.resultBox.innerHTML = `
+          ${spriteHtml}
+          <div style="flex:1;min-width:0;text-align:left;">
+            <div style="font-size:13px;font-weight:800;color:${r.isShiny ? "#facc15" : r.type === "escaped" ? "#fca5a5" : "#fff"};">
+              ${escapeHtml(r.title)}
+            </div>
+            <div style="margin:2px 0;">
+              <span class="rarity-tag" style="background:${r.isShiny ? "#eab308" : "#334155"};color:${r.isShiny ? "#0f172a" : "#e2e8f0"};">
+                ${escapeHtml(r.rarity || "-")}
+              </span>
+            </div>
+            <div style="font-size:10px;color:var(--muted);margin:3px 0;">${escapeHtml(r.detail)}</div>
+            <div style="font-size:13px;font-weight:800;color:#86efac;">+${r.scoreDelta} Poin</div>
+          </div>
+        `;
+
+        const nextIdx = (state.currentTurnIndex + 1) % Math.max(1, state.players.length);
+        const wrapsRound = state.currentTurnIndex + 1 >= state.players.length;
+        const willFinish = wrapsRound && state.totalRounds > 0 && state.currentRound + 1 > state.totalRounds;
+        const nextPlayerName = state.players[nextIdx]?.name || "Pemain berikutnya";
+
+        if (el.autoAdvanceHint) {
+          el.autoAdvanceHint.textContent = willFinish
+            ? "🏆 Lomba selesai! Otomatis menuju podium..."
+            : `⏳ Otomatis lanjut ke giliran ${nextPlayerName}...`;
+        }
+
+        if (wsConnected) {
+          el.nextTurnBtn.classList.add("hidden");
+        } else {
+          el.nextTurnBtn.classList.toggle("hidden", !allowed);
+          el.nextTurnBtn.disabled = !allowed;
+          el.nextTurnBtn.textContent = "LANJUT SEKARANG →";
+        }
+      }
+    }
+
+    function renderMinigameMeters() {
+      const isFish = live.kind === "fish";
+      el.fishMeters.classList.toggle("hidden", !isFish);
+      el.junkMeters.classList.toggle("hidden", isFish);
+
+      el.greenZone.style.left = `${live.barPos}%`;
+      el.greenZone.style.width = `${live.barWidth}%`;
+
+      if (isFish) {
+        const sPct = Math.max(0, Math.min(100, Math.round(live.stamina)));
+        el.staminaText.textContent = `${sPct}%`;
+        el.staminaFill.style.width = `${sPct}%`;
+
+        const tPct = Math.max(0, (live.timer / (live.maxTimer || 8)) * 100);
+        el.timerText.textContent = `${Math.max(0, live.timer).toFixed(1)}s`;
+        el.timerFill.style.width = `${tPct}%`;
+
+        if (live.timer <= 3.0) {
+          el.timerFill.style.background = "var(--red)";
+          el.timerText.classList.add("flash-red");
+        } else if (tPct <= 50) {
+          el.timerFill.style.background = "var(--yellow)";
+          el.timerText.classList.remove("flash-red");
+        } else {
+          el.timerFill.style.background = "var(--green)";
+          el.timerText.classList.remove("flash-red");
+        }
+      } else {
+        el.attemptsText.textContent = `Sisa Percobaan: ${live.attemptsLeft}`;
+      }
+    }
+
+    function renderLeaderboard() {
+      const sorted = [...state.players].sort((a, b) => b.score - a.score);
+      const activeId = state.players[state.currentTurnIndex]?.id;
+      el.leaderboardList.innerHTML = sorted.map((p, idx) => `
+        <div class="player-item ${p.id === activeId ? "active-turn" : ""}">
+          <span style="width:20px;font-weight:800;color:var(--yellow);">#${idx + 1}</span>
+          <span class="dot" style="background:${p.color}"></span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</div>
+            <div style="font-size:10px;color:var(--muted);">🐟 ${p.catches} • 🥾 ${p.junkCount} • 💨 ${p.escapedCount}${p.shinyCount ? ` • ✨ ${p.shinyCount}` : ""}</div>
+          </div>
+          <div style="font-weight:800;color:#86efac;">${p.score}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderHistory() {
+      if (!state.history.length) {
+        el.historyList.innerHTML = `<div style="text-align:center;color:var(--muted);padding:10px;">Belum ada tangkapan.</div>`;
+        return;
+      }
+      el.historyList.innerHTML = state.history.map((h) => {
+        const icon = h.dexId
+          ? `<img class="sprite-sm" src="${getSpriteUrl(h.dexId, h.isShiny)}" alt="" />`
+          : `<div class="sprite-sm" style="display:flex;align-items:center;justify-content:center;font-size:16px;">${h.scoreDelta === 0 ? "💨" : "🥾"}</div>`;
+        return `
+          <div class="player-item">
+            ${icon}
+            <div style="flex:1;min-width:0;font-size:11px;">
+              <div><strong style="color:${h.playerColor};">${escapeHtml(h.playerName)}</strong> (R${h.round}) — <span style="color:${h.isShiny ? "#facc15" : "#fff"};">${escapeHtml(h.title)}</span></div>
+              <div style="color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(h.detail)}</div>
+            </div>
+            <span style="font-weight:800;color:#86efac;font-size:11px;">+${h.scoreDelta}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderPodium() {
+      const sorted = [...state.players].sort((a, b) => b.score - a.score);
+      const medals = ["🥇", "🥈", "🥉"];
+      el.podiumRanking.innerHTML = sorted.map((p, i) => `
+        <div class="player-item">
+          <span style="font-size:15px;">${medals[i] || `#${i + 1}`}</span>
+          <span class="dot" style="background:${p.color}"></span>
+          <span style="flex:1;font-weight:700;">${escapeHtml(p.name)}</span>
+          <span style="font-weight:800;color:var(--yellow);">${p.score} poin</span>
+        </div>
+      `).join("");
+
+      const biggest = [...state.players].sort((a, b) => b.biggestCm - a.biggestCm)[0];
+      const escaped = [...state.players].sort((a, b) => b.escapedCount - a.escapedCount)[0];
+      const junk = [...state.players].sort((a, b) => b.junkCount - a.junkCount)[0];
+
+      el.podiumAwards.innerHTML = `
+        <div class="award-card"><div style="color:var(--yellow);font-weight:700;">👑 Juara Lomba</div><div>${escapeHtml(sorted[0]?.name || "-")}</div></div>
+        <div class="award-card"><div style="color:var(--orange);font-weight:700;">📏 Tangkapan Terbesar</div><div>${biggest?.biggestCm ? `${escapeHtml(biggest.name)} (${biggest.biggestCm} cm)` : "-"}</div></div>
+        <div class="award-card"><div style="color:#fca5a5;font-weight:700;">💨 Paling Sering Lepas</div><div>${escaped?.escapedCount ? `${escapeHtml(escaped.name)} (${escaped.escapedCount}x)` : "-"}</div></div>
+        <div class="award-card"><div style="color:var(--blue);font-weight:700;">🥾 Kolektor Sampah</div><div>${junk?.junkCount ? `${escapeHtml(junk.name)} (${junk.junkCount}x)` : "-"}</div></div>
+      `;
+
+      const backBtn = document.getElementById("backLobbyBtn");
+      const gm = isGmUser();
+      backBtn.disabled = !gm;
+      backBtn.textContent = gm ? "MAIN LAGI (LOBBY)" : "⏳ MENUNGGU GM/DM KE LOBBY...";
+    }
+
+    // --- Pixel Art Canvas Renderer (60fps, Shared Across All Players!) ---
+    const canvas = document.getElementById("sceneCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function drawPixelScene(dt) {
+      ctx.imageSmoothingEnabled = false;
+      engine.animTime += dt;
+
+      if (live.splashTimer > 0) live.splashTimer = Math.max(0, live.splashTimer - dt);
+      if (live.phase === "flying") {
+        live.castProgress = Math.min(1, live.castProgress + dt * 2.2);
+        if (live.castProgress >= 1) {
+          live.phase = "waiting";
+          live.splashTimer = 0.45;
+          sfx.splash();
+          if (engine.isActor) {
+            renderGameControls();
+            broadcastLiveFrame(true, null, "splash");
+          }
+        }
+      }
+      if (live.phase === "resolved" && live.resolvedType === "escaped" && live.escapeProgress < 1) {
+        live.escapeProgress = Math.min(1, live.escapeProgress + dt * 1.4);
+      }
+      if (live.phase === "resolved" && (live.resolvedType === "fish" || live.resolvedType === "shiny" || live.resolvedType === "junk") && live.jumpProgress < 1) {
+        live.jumpProgress = Math.min(1, live.jumpProgress + dt * 1.8);
+      }
+
+      // Langit
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(0, 0, 400, 98);
+
+      // Matahari & Awan bergerak
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(340, 12, 24, 24);
+      ctx.fillStyle = "#ffffff";
+      const cloudX = (engine.animTime * 9) % 460 - 54;
+      ctx.fillRect(Math.floor(cloudX), 22, 46, 12);
+      ctx.fillRect(Math.floor(cloudX) + 10, 14, 24, 8);
+      const cloudX2 = ((engine.animTime * 6 + 210) % 460) - 54;
+      ctx.fillRect(Math.floor(cloudX2), 38, 38, 10);
+
+      // Bukit jauh
+      ctx.fillStyle = "#15803d";
+      ctx.fillRect(0, 80, 400, 18);
+      ctx.fillStyle = "#166534";
+      ctx.fillRect(42, 70, 92, 14);
+      ctx.fillRect(218, 66, 128, 18);
+
+      // Air Danau (Dangkal -> Sedang -> Air Dalam Zona Emas)
+      ctx.fillStyle = "#0284c7";
+      ctx.fillRect(0, 98, 400, 42);
+      ctx.fillStyle = "#0369a1";
+      ctx.fillRect(0, 140, 400, 66);
+      // Indikator air dalam di kanan
+      ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
+      ctx.fillRect(310, 98, 90, 108);
+
+      // Riak Ombak
+      ctx.fillStyle = "#7dd3fc";
+      for (let i = 0; i < 10; i++) {
+        const wx = ((i * 50 + engine.animTime * 18) % 420) - 18;
+        const wy = 106 + (i % 3) * 14;
+        ctx.fillRect(Math.floor(wx), wy, 18, 2);
+      }
+
+      // Dermaga Kayu
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(0, 106, 114, 10);
+      ctx.fillRect(14, 116, 10, 48);
+      ctx.fillRect(84, 116, 10, 48);
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(0, 100, 118, 8);
+
+      // Pemancing Pixel
+      const activeColor = state.players[state.currentTurnIndex]?.color || "#ef4444";
+      const bob = live.phase === "hooked" ? Math.sin(engine.animTime * 28) * 2 : 0;
+      const px = 74;
+      const py = 68 + Math.round(bob);
+
+      ctx.fillStyle = activeColor;
+      ctx.fillRect(px, py, 16, 6);
+      ctx.fillRect(px + 4, py + 4, 16, 3);
+      ctx.fillStyle = "#fed7aa";
+      ctx.fillRect(px + 2, py + 7, 12, 9);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px + 10, py + 10, 2, 2);
+      ctx.fillStyle = activeColor;
+      ctx.fillRect(px + 1, py + 16, 14, 14);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(px + 2, py + 30, 12, 6);
+
+      // Joran Pancing (warna sesuai Old / Good / Super Rod + ayunan saat charging!)
+      const rodStyle = ROD_META[live.phase === "idle" ? getActiveRod() : live.rod] || ROD_META.old;
+      let rodTipX = 152;
+      let rodTipY = 54;
+      if (live.phase === "charging") {
+        const pullBack = (live.chargePower / 100) * 58;
+        rodTipX = 132 - pullBack;
+        rodTipY = 42 - (live.chargePower / 100) * 12;
+      } else if (live.phase === "hooked") {
+        rodTipX = 166;
+        rodTipY = 66 + Math.sin(engine.animTime * 24) * 5;
+      }
+
+      ctx.strokeStyle = rodStyle.rodColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(px + 14, py + 22);
+      ctx.lineTo(rodTipX, rodTipY);
+      ctx.stroke();
+
+      ctx.strokeStyle = rodStyle.rodAccent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px + 14, py + 22);
+      ctx.lineTo(rodTipX, rodTipY);
+      ctx.stroke();
+
+      // Target X pelampung berdasarkan power
+      const landX = live.targetBobberX || 255;
+
+      // Benang & Aksi di Air
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(rodTipX, rodTipY);
+
+      if (live.phase === "flying") {
+        const t = live.castProgress;
+        const bx = rodTipX + (landX - rodTipX) * t;
+        const by = rodTipY + (114 - rodTipY) * t - Math.sin(t * Math.PI) * 56;
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        drawBobber(bx, by);
+      } else if (live.phase === "waiting") {
+        const bobberY = 114 + Math.sin(engine.animTime * 6) * 2;
+        ctx.lineTo(landX, bobberY);
+        ctx.stroke();
+        drawBobber(landX, bobberY);
+        if (live.splashTimer > 0) drawSplashes(landX, 114);
+      } else if (live.phase === "hooked") {
+        const pullRatio = live.kind === "fish" ? (100 - live.stamina) / 100 : 0.25;
+        const fishX = landX - pullRatio * (landX - 155) + Math.sin(engine.animTime * 22) * 8;
+        const fishY = 154 + Math.cos(engine.animTime * 18) * 6;
+        ctx.lineTo(fishX, fishY);
+        ctx.stroke();
+        drawSilhouette(fishX, fishY);
+        drawSplashes(fishX, 112);
+      } else if (live.phase === "resolved" && live.resolvedType === "escaped") {
+        ctx.quadraticCurveTo(rodTipX + 20, 125, rodTipX + 45, 118);
+        ctx.stroke();
+        const runX = Math.min(430, landX + live.escapeProgress * 150);
+        const runY = 152 + live.escapeProgress * 36;
+        drawSilhouette(runX, runY);
+        if (Math.floor(engine.animTime * 6) % 2 === 0) {
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(124, 42, 152, 28);
+          ctx.strokeStyle = "#ef4444";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(124, 42, 152, 28);
+          ctx.fillStyle = "#fef2f2";
+          ctx.font = "bold 15px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("IKAN LEPAS!", 200, 61);
+        }
+      } else if (live.phase === "resolved" && (live.resolvedType === "fish" || live.resolvedType === "shiny")) {
+        ctx.lineTo(232, 92);
+        ctx.stroke();
+        const jp = live.jumpProgress;
+        const jumpX = 270 - jp * 42;
+        const jumpY = 135 - Math.sin(Math.min(1, jp) * Math.PI * 0.72) * 64 + Math.sin(engine.animTime * 7) * 4;
+        drawCaughtPokemonSprite(jumpX, jumpY, live.resolvedDexId, live.resolvedShiny);
+        if (jp < 0.7) drawSplashes(265, 112);
+      } else if (live.phase === "resolved" && live.resolvedType === "junk") {
+        ctx.lineTo(232, 102);
+        ctx.stroke();
+        const jumpY = 96 + Math.sin(engine.animTime * 6) * 4;
+        ctx.fillStyle = "#78716c";
+        ctx.fillRect(220, jumpY, 26, 24);
+        ctx.fillStyle = "#d6d3d1";
+        ctx.fillRect(224, jumpY + 4, 18, 16);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 14px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("?", 233, jumpY + 17);
+      } else {
+        ctx.lineTo(rodTipX, rodTipY + 34);
+        ctx.stroke();
+      }
+    }
+
+    function drawBobber(x, y) {
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(ix - 4, iy - 4, 8, 5);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(ix - 4, iy + 1, 8, 4);
+    }
+
+    function drawSplashes(x, y) {
+      ctx.fillStyle = "#e0f2fe";
+      for (let s = 0; s < 6; s++) {
+        const sx = Math.round(x - 20 + ((s * 9 + Math.floor(engine.animTime * 42)) % 40));
+        const sy = Math.round(y - Math.abs(Math.sin(engine.animTime * 18 + s)) * 16);
+        ctx.fillRect(sx, sy, 3, 3);
+      }
+    }
+
+    function drawSilhouette(x, y) {
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(ix - 18, iy - 8, 32, 16);
+      ctx.fillRect(ix - 12, iy - 12, 20, 4);
+      ctx.fillRect(ix - 12, iy + 8, 18, 4);
+      ctx.fillRect(ix + 14, iy - 6, 8, 12);
+      ctx.fillRect(ix + 20, iy - 10, 5, 6);
+      ctx.fillRect(ix + 20, iy + 4, 5, 6);
+    }
+
+    function drawCaughtPokemonSprite(cx, cy, dexId, isShiny) {
+      const img = getCachedSprite(dexId, isShiny);
+
+      // Aura lingkaran cahaya (Emas untuk Shiny, Biru untuk Normal)
+      ctx.fillStyle = isShiny ? "rgba(250, 204, 21, 0.32)" : "rgba(125, 211, 252, 0.25)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, isShiny ? 44 : 36, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (img && img.complete && img.naturalWidth > 0) {
+        const size = 92;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, Math.round(cx - size / 2), Math.round(cy - size / 2), size, size);
+      } else {
+        // Fallback pixel sprite jika offline / masih loading
+        ctx.fillStyle = isShiny ? "#facc15" : "#f97316";
+        ctx.fillRect(Math.round(cx - 18), Math.round(cy - 12), 36, 24);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(Math.round(cx - 12), Math.round(cy - 6), 6, 6);
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(Math.round(cx - 11), Math.round(cy - 4), 3, 3);
+      }
+
+      if (isShiny) {
+        ctx.fillStyle = "#fef08a";
+        for (let k = 0; k < 4; k++) {
+          const ang = engine.animTime * 4 + k * (Math.PI / 2);
+          const sx = Math.round(cx + Math.cos(ang) * 40);
+          const sy = Math.round(cy + Math.sin(ang) * 34);
+          ctx.fillRect(sx - 2, sy - 2, 4, 4);
+        }
+      }
+    }
+
+    // --- Main Animation & Simulation Loop ---
+    let lastTs = performance.now();
+    function loop(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (engine.isActor && live.phase === "charging") {
+        live.chargePower += engine.chargeDir * 115 * dt;
+        if (live.chargePower >= 100) { live.chargePower = 100; engine.chargeDir = -1; }
+        if (live.chargePower <= 5) { live.chargePower = 5; engine.chargeDir = 1; }
+        renderGameControls();
+        broadcastLiveFrame(false);
+      }
+
+      if (live.phase === "hooked") {
+        // Both actor and spectators animate the bar smoothly; actor is authoritative via broadcast
+        live.barPos += live.barDir * live.barSpeed * 44 * dt;
+        if (live.barPos <= 0) { live.barPos = 0; live.barDir = 1; }
+        if (live.barPos >= 100 - live.barWidth) {
+          live.barPos = 100 - live.barWidth;
+          live.barDir = -1;
+        }
+
+        if (live.kind === "fish") {
+          live.timer = Math.max(0, live.timer - dt);
+          if (engine.isActor) {
+            if (live.timer <= 3.0 && live.timer > 0) {
+              const sec = Math.ceil(live.timer);
+              if (sec < engine.lastBeepSec) {
+                engine.lastBeepSec = sec;
+                sfx.warn();
+              }
+            }
+            if (live.timer <= 0) {
+              resolveTurn("escaped");
+            } else {
+              broadcastLiveFrame(false);
+            }
+          }
+        } else if (engine.isActor) {
+          broadcastLiveFrame(false);
+        }
+        renderMinigameMeters();
+      }
+
+      if (state.phase === "playing") {
+        drawPixelScene(dt);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // --- Event Listeners ---
+    document.getElementById("syncObrBtn").addEventListener("click", () => importObrRoomPlayers(true));
+    el.forceSyncBtn.addEventListener("click", async () => {
+      showBanner("🔄 Meminta sinkronisasi room...", "#38bdf8");
+      sendWsJson({ type: "REQUEST_SYNC" });
+      if (isOBR && OBR) {
+        try {
+          const meta = await OBR.room.getMetadata();
+          if (meta && meta[META_KEY] && (meta[META_KEY].rev || 0) > (state.rev || 0)) {
+            state = meta[META_KEY];
+            restoreResolvedLiveFromState();
+            renderAll();
+          }
+        } catch (_) {}
+        await sendObrBroadcast({ type: "REQUEST_SYNC" });
+      }
+    });
+
+    document.getElementById("addPlayerBtn").addEventListener("click", async () => {
+      const name = el.newNameInput.value.trim();
+      if (!name) return;
+      const init = Math.max(1, Math.min(30, Number(el.newInitInput.value) || 10));
+      const next = structuredClone(state);
+      const ownerId = isOBR ? myObrId : null;
+      const primaryObrId = (isOBR && myObrId && !next.players.some((p) => p.obrId === myObrId)) ? myObrId : null;
+      next.players.push(makePlayer(
+        "p_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        primaryObrId,
+        name,
+        PALETTE_COLORS[next.players.length % PALETTE_COLORS.length],
+        init,
+        ownerId
+      ));
+      el.newNameInput.value = "";
+      await commitState(next);
+    });
+
+    document.getElementById("rollAllInitBtn").addEventListener("click", async () => {
+      if (!isGmUser()) return;
+      const next = structuredClone(state);
+      next.players.forEach((p) => { p.initiative = Math.floor(Math.random() * 20) + 1; });
+      await commitState(next);
+    });
+
+    el.roundSelect.addEventListener("change", async (e) => {
+      if (!isGmUser()) {
+        el.roundSelect.value = String(state.totalRounds);
+        return;
+      }
+      const next = structuredClone(state);
+      next.totalRounds = Number(e.target.value);
+      await commitState(next);
+    });
+
+    el.rodRuleSelect.addEventListener("change", async (e) => {
+      if (!isGmUser()) {
+        el.rodRuleSelect.value = state.rodRule || "free";
+        return;
+      }
+      const next = structuredClone(state);
+      next.rodRule = e.target.value;
+      if (next.rodRule !== "free") next.selectedRod = next.rodRule;
+      await commitState(next);
+    });
+
+    document.getElementById("startGameBtn").addEventListener("click", async () => {
+      if (!isGmUser()) return;
+      const next = structuredClone(state);
+      next.players.sort((a, b) => b.initiative - a.initiative);
+      next.players.forEach((p) => {
+        p.score = 0; p.catches = 0; p.biggestCm = 0; p.biggestName = "-";
+        p.shinyCount = 0; p.escapedCount = 0; p.junkCount = 0;
+      });
+      next.phase = "playing";
+      next.currentRound = 1;
+      next.currentTurnIndex = 0;
+      next.awaitingNextTurn = false;
+      next.lastResult = null;
+      next.selectedRod = next.rodRule === "free" ? (next.selectedRod || "old") : next.rodRule;
+      next.lastTicker = { text: `🎣 Lomba dimulai! Giliran pertama: ${next.players[0]?.name || "-"}`, isShiny: false };
+      next.history = [];
+      clearLocalActorTimers();
+      engine.isActor = false;
+      live = createIdleLive(next.selectedRod);
+      await commitState(next, true);
+    });
+
+    // Rod Selector Buttons
+    [el.rodOldBtn, el.rodGoodBtn, el.rodSuperBtn].forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!canActOnCurrentTurn() || state.rodRule !== "free" || live.phase !== "idle" || state.awaitingNextTurn) return;
+        const rod = btn.dataset.rod;
+        const next = structuredClone(state);
+        next.selectedRod = rod;
+        live.rod = rod;
+        await commitState(next, true);
+      });
+    });
+
+    // Power Cast Button — supports BOTH Hold-and-Release AND Tap-Start / Tap-Stop!
+    el.castBtn.addEventListener("pointerdown", (e) => {
+      if (!canActOnCurrentTurn() || el.castBtn.disabled || el.castBtn.classList.contains("hidden")) return;
+      e.preventDefault();
+      if (live.phase === "idle") {
+        beginPowerCharge();
+      } else if (live.phase === "charging" && engine.isActor && engine.tapChargeMode) {
+        releasePowerCast();
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (live.phase === "charging" && engine.isActor) {
+        const heldMs = performance.now() - engine.pointerDownAt;
+        if (heldMs < 180 && !engine.tapChargeMode) {
+          // Quick tap: stay charging until second tap!
+          engine.tapChargeMode = true;
+        } else {
+          releasePowerCast();
+        }
+      }
+    });
+
+    el.reelBtn.addEventListener("click", handleReelClick);
+    el.nextTurnBtn.addEventListener("click", advanceTurn);
+
+    // Spacebar supports both Power Charge/Release and Reel!
+    window.addEventListener("keydown", (e) => {
+      if (e.code !== "Space" || e.repeat) return;
+      if (state.phase !== "playing" || state.awaitingNextTurn) return;
+      if (live.phase === "hooked" && engine.isActor) {
+        e.preventDefault();
+        handleReelClick();
+      } else if (live.phase === "idle" && canActOnCurrentTurn()) {
+        e.preventDefault();
+        beginPowerCharge();
+      } else if (live.phase === "charging" && engine.isActor && engine.tapChargeMode) {
+        e.preventDefault();
+        releasePowerCast();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code !== "Space") return;
+      if (live.phase === "charging" && engine.isActor && !engine.tapChargeMode) {
+        e.preventDefault();
+        releasePowerCast();
+      }
+    });
+
+    el.muteBtn.addEventListener("click", () => {
+      engine.muted = !engine.muted;
+      el.muteBtn.textContent = engine.muted ? "🔇" : "🔊";
+    });
+
+    async function backToLobby() {
+      if (!isGmUser()) return;
+      const next = structuredClone(state);
+      next.phase = "lobby";
+      next.awaitingNextTurn = false;
+      next.lastResult = null;
+      clearLocalActorTimers();
+      engine.isActor = false;
+      live = createIdleLive(next.selectedRod);
+      await commitState(next, true);
+    }
+
+    el.resetBtn.addEventListener("click", backToLobby);
+    document.getElementById("backLobbyBtn").addEventListener("click", backToLobby);
+
+    el.tabBoard.addEventListener("click", () => {
+      el.tabBoard.classList.add("active");
+      el.tabHistory.classList.remove("active");
+      el.leaderboardList.classList.remove("hidden");
+      el.historyList.classList.add("hidden");
+    });
+
+    el.tabHistory.addEventListener("click", () => {
+      el.tabHistory.classList.add("active");
+      el.tabBoard.classList.remove("active");
+      el.historyList.classList.remove("hidden");
+      el.leaderboardList.classList.add("hidden");
+    });
+
+    renderAll();
+    initOBR();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
