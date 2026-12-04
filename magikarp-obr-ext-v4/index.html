@@ -652,7 +652,7 @@
         <div id="resultPanel" class="hidden" style="display:flex;flex-direction:column;gap:7px;">
           <div id="resultBox" class="result-box"></div>
           <div id="autoAdvanceHint" style="font-size:11px;color:var(--yellow);text-align:center;font-weight:700;"></div>
-          <button id="nextTurnBtn" class="btn-primary hidden">GILIRAN BERIKUTNYA →</button>
+          <button id="nextTurnBtn" class="btn-primary hidden">✅ END TURN →</button>
         </div>
       </div>
 
@@ -1010,9 +1010,9 @@
         gmBackupAdvanceTimer = null;
         const currentId = state.lastResult?.catchId || `r${state.currentRound}_t${state.currentTurnIndex}`;
         if (!wsConnected && isOBR && myObrRole === "GM" && state.phase === "playing" && state.awaitingNextTurn && currentId === catchId) {
-          advanceTurn();
+          advanceTurn(catchId);
         }
-      }, 4200);
+      }, 5200);
     }
 
     function sanitizePlayerPatchForGM(prevState, incomingState, senderObrId) {
@@ -2076,6 +2076,17 @@
       state = next;
       renderAll();
 
+      // Schedule fallback auto-advance immediately before async transport calls
+      if (!wsConnected) {
+        const expectedCatchId = catchId;
+        engine.autoAdvanceTimeout = setTimeout(() => {
+          if (state.phase === "playing" && state.awaitingNextTurn && state.lastResult?.catchId === expectedCatchId) {
+            advanceTurn(expectedCatchId);
+          }
+        }, 4000);
+        scheduleGmBackupAdvanceIfNeeded();
+      }
+
       const liveSnap = buildPublicLiveSnapshot(
         { msg: result.title, color: result.isShiny ? "#facc15" : "#86efac" },
         endSfx
@@ -2099,20 +2110,14 @@
         await persistRoomMetadataIfGM(state);
       }
       await announceCatchToRoom(toastMsg, toastVariant, catchId);
-
-      // If running on static hosting / without WebSocket server, auto-advance locally after 2.8s
-      if (!wsConnected) {
-        const expectedCatchId = catchId;
-        engine.autoAdvanceTimeout = setTimeout(() => {
-          if (state.phase === "playing" && state.awaitingNextTurn && state.lastResult?.catchId === expectedCatchId) {
-            advanceTurn();
-          }
-        }, 2800);
-        scheduleGmBackupAdvanceIfNeeded();
-      }
     }
 
-    async function advanceTurn() {
+    async function advanceTurn(expectedCatchId = null) {
+      if (state.phase !== "playing" || !state.awaitingNextTurn) return;
+      if (typeof expectedCatchId === "string" && expectedCatchId && state.lastResult?.catchId && state.lastResult.catchId !== expectedCatchId) {
+        return;
+      }
+
       const next = structuredClone(state);
       next.awaitingNextTurn = false;
       next.lastResult = null;
@@ -2328,12 +2333,20 @@
         const nextPlayerName = state.players[nextIdx]?.name || "Pemain berikutnya";
 
         if (el.autoAdvanceHint) {
-          el.autoAdvanceHint.textContent = willFinish
-            ? "🏆 Lomba selesai! Otomatis menuju podium..."
-            : `⏳ Otomatis lanjut ke giliran ${nextPlayerName}...`;
+          if (allowed) {
+            el.autoAdvanceHint.textContent = willFinish
+              ? "Klik End Turn atau otomatis menuju podium dalam 4 detik..."
+              : `Klik End Turn atau otomatis lanjut ke ${nextPlayerName} dalam 4 detik...`;
+          } else {
+            el.autoAdvanceHint.textContent = willFinish
+              ? `⏳ Menunggu ${active?.name || "pemain"} mengakhiri lomba...`
+              : `⏳ Menunggu ${active?.name || "pemain"} menekan End Turn...`;
+          }
         }
 
-        el.nextTurnBtn.classList.add("hidden");
+        el.nextTurnBtn.classList.toggle("hidden", !allowed);
+        el.nextTurnBtn.disabled = !allowed;
+        el.nextTurnBtn.textContent = willFinish ? "🏆 END TURN & PODIUM →" : "✅ END TURN →";
       }
     }
 
@@ -2875,7 +2888,11 @@
     });
 
     el.reelBtn.addEventListener("click", handleReelClick);
-    el.nextTurnBtn.addEventListener("click", advanceTurn);
+    el.nextTurnBtn.addEventListener("click", () => {
+      if (!canActOnCurrentTurn() || state.phase !== "playing" || !state.awaitingNextTurn) return;
+      el.nextTurnBtn.disabled = true;
+      advanceTurn(state.lastResult?.catchId || null);
+    });
 
     // Spacebar supports both Power Charge/Release and Reel!
     window.addEventListener("keydown", (e) => {

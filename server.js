@@ -362,6 +362,14 @@ wss.on("connection", (ws, req) => {
         merged.players = nextPlayers;
       }
 
+      if (prevState.phase === "playing") {
+        const active = (prevState.players || [])[prevState.currentTurnIndex];
+        const activeOwner = active ? (active.obrId || active.ownerObrId) : null;
+        if (!activeOwner || activeOwner !== obrId) {
+          return { allowed: false };
+        }
+      }
+
       return { allowed: true, state: merged };
     }
 
@@ -473,8 +481,8 @@ wss.on("connection", (ws, req) => {
         });
       }
 
-      // Automatically advance to next turn after catch showcase
-      scheduleRoomAutoAdvance(room, 3000);
+      // Automatically advance to next turn after catch showcase if End Turn wasn't clicked
+      scheduleRoomAutoAdvance(room, 4000);
     }
   });
 
