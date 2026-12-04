@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PokéFishing 5e — Owlbear Rodeo Sync</title>
+  <script>
+    window.__OBR_EARLY_READY_EVENTS__ = [];
+    window.__OBR_EARLY_HANDLER__ = function (e) {
+      if (e && e.data && e.data.id === "OBR_READY") {
+        window.__OBR_EARLY_READY_EVENTS__.push({ data: e.data, origin: e.origin });
+      }
+    };
+    window.addEventListener("message", window.__OBR_EARLY_HANDLER__);
+  </script>
   <style>
     :root {
       --bg: #0b1120;
@@ -671,6 +680,20 @@
   </div>
 
   <script type="module">
+    import OBR from "./vendor/obr-sdk.js";
+
+    if (window.__OBR_EARLY_HANDLER__) {
+      window.removeEventListener("message", window.__OBR_EARLY_HANDLER__);
+    }
+    if (OBR && !OBR.isReady && Array.isArray(window.__OBR_EARLY_READY_EVENTS__) && window.__OBR_EARLY_READY_EVENTS__.length > 0) {
+      for (const evt of window.__OBR_EARLY_READY_EVENTS__) {
+        try {
+          window.dispatchEvent(new MessageEvent("message", { data: evt.data, origin: evt.origin }));
+        } catch (_) {}
+      }
+      window.__OBR_EARLY_READY_EVENTS__.length = 0;
+    }
+
     const META_KEY = "com.pokefishing.obr/state_v3";
     const SYNC_CHANNEL = "com.pokefishing.obr/sync_v3";
     const CLIENT_ID = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -764,8 +787,8 @@
     let gmBackupAdvanceTimer = null;
     let gmBackupCatchId = null;
 
-    let OBR = null;
     let isOBR = false;
+    let obrCustomStatusMsg = null;
     let myObrId = null;
     let myObrName = "Pemain";
     let myObrColor = "#ef4444";
@@ -1317,11 +1340,12 @@
       }
     }
 
-    function updateEnvBadge() {
+    function updateEnvBadge(customMsg = null) {
+      if (customMsg !== null) obrCustomStatusMsg = customMsg;
       const badge = document.getElementById("envBadge");
       const totalOnline = Math.max(roomOnlineCount, wsOnlineCount || 1);
       if (obrSdkFailed) {
-        badge.textContent = "⚠️ Gagal Memuat OBR SDK";
+        badge.textContent = obrCustomStatusMsg || "⚠️ Gagal Memuat OBR SDK";
         badge.className = "badge badge-local";
       } else if (isObrPendingContext && !obrReadyResolved) {
         badge.textContent = "⏳ Menghubungkan ke Owlbear...";
@@ -1339,22 +1363,6 @@
         badge.textContent = "Mode Lokal (Hotseat)";
         badge.className = "badge badge-local";
       }
-    }
-
-    async function loadObrSdk() {
-      const urls = [
-        "./vendor/obr-sdk.js",
-        "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
-        "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
-      ];
-      for (const url of urls) {
-        try {
-          const mod = await import(url);
-          const sdk = mod.default || mod;
-          if (sdk && typeof sdk.onReady === "function") return sdk;
-        } catch (_) {}
-      }
-      return null;
     }
 
     async function resolveObrRoomId(meta) {
@@ -1403,11 +1411,10 @@
 
     async function initOBR() {
       updateEnvBadge();
-      OBR = await loadObrSdk();
       if (!OBR || !OBR.isAvailable) {
         if (hasObrRef) {
           obrSdkFailed = true;
-          updateEnvBadge();
+          updateEnvBadge("⚠️ Parameter OBR tidak terbaca");
           renderAll();
           return;
         }
@@ -1421,19 +1428,38 @@
         return;
       }
 
+      const readyTimeout = setTimeout(() => {
+        if (!obrReadyResolved) {
+          obrSdkFailed = true;
+          updateEnvBadge("⏱️ Timeout Koneksi Owlbear — Muat Ulang Ekstensi");
+          renderAll();
+        }
+      }, 6000);
+
       OBR.onReady(async () => {
+        clearTimeout(readyTimeout);
         isOBR = true;
         obrReadyResolved = true;
+        obrSdkFailed = false;
+        obrCustomStatusMsg = null;
+
         myObrId = await OBR.player.getId();
-        myObrName = (await OBR.player.getName()) || "Pemain";
-        myObrColor = (await OBR.player.getColor()) || "#ef4444";
+        myObrName = (await OBR.player.getName().catch(() => "Pemain")) || "Pemain";
+        myObrColor = (await OBR.player.getColor().catch(() => "#ef4444")) || "#ef4444";
         myObrRole = await OBR.player.getRole();
-        const party = await OBR.party.getPlayers();
+
+        let party = [];
+        try {
+          party = await OBR.party.getPlayers();
+        } catch (_) {
+          party = [];
+        }
         roomOnlineCount = party.length + 1;
 
         document.getElementById("syncObrBtn").classList.toggle("hidden", myObrRole !== "GM");
         document.getElementById("forceSyncBtn").classList.remove("hidden");
         updateEnvBadge();
+        renderAll();
 
         // 1. Load persistent room state & resolve shared OBR Room ID
         let initialMeta = null;
@@ -1448,11 +1474,12 @@
             await persistRoomMetadataIfGM(state);
             await sendObrBroadcast({ type: "STATE_PATCH", state, live: null });
           }
+          renderAll();
         } catch (_) {}
 
         const obrRoomId = await resolveObrRoomId(initialMeta);
         if (obrRoomId) {
-          await connectWsRoom(obrRoomId);
+          connectWsRoom(obrRoomId);
         } else {
           await sendObrBroadcast({ type: "REQUEST_ROOM_ID" });
         }
@@ -2743,6 +2770,7 @@
     });
 
     document.getElementById("addPlayerBtn").addEventListener("click", async () => {
+      if ((isObrPendingContext && !obrReadyResolved) || obrSdkFailed) return;
       const name = el.newNameInput.value.trim();
       if (!name) return;
       const init = Math.max(1, Math.min(30, Number(el.newInitInput.value) || 10));

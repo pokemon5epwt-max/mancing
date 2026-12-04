@@ -3,29 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <title>PokéFishing 5e Background Sync</title>
+  <script>
+    window.__OBR_EARLY_READY_EVENTS__ = [];
+    window.__OBR_EARLY_HANDLER__ = function (e) {
+      if (e && e.data && e.data.id === "OBR_READY") {
+        window.__OBR_EARLY_READY_EVENTS__.push({ data: e.data, origin: e.origin });
+      }
+    };
+    window.addEventListener("message", window.__OBR_EARLY_HANDLER__);
+  </script>
 </head>
 <body>
   <script type="module">
+    import OBR from "./vendor/obr-sdk.js";
+
+    if (window.__OBR_EARLY_HANDLER__) {
+      window.removeEventListener("message", window.__OBR_EARLY_HANDLER__);
+    }
+    if (OBR && !OBR.isReady && Array.isArray(window.__OBR_EARLY_READY_EVENTS__) && window.__OBR_EARLY_READY_EVENTS__.length > 0) {
+      for (const evt of window.__OBR_EARLY_READY_EVENTS__) {
+        try {
+          window.dispatchEvent(new MessageEvent("message", { data: evt.data, origin: evt.origin }));
+        } catch (_) {}
+      }
+      window.__OBR_EARLY_READY_EVENTS__.length = 0;
+    }
+
     const META_KEY = "com.pokefishing.obr/state_v3";
     const ROOM_ID_META_KEY = "com.pokefishing.obr/room_id_v1";
     const SYNC_CHANNEL = "com.pokefishing.obr/sync_v3";
     const BG_CLIENT_ID = "bg_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
-
-    async function loadObrSdk() {
-      const urls = [
-        "./vendor/obr-sdk.js",
-        "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
-        "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
-      ];
-      for (const url of urls) {
-        try {
-          const mod = await import(url);
-          const sdk = mod.default || mod;
-          if (sdk && typeof sdk.onReady === "function") return sdk;
-        } catch (_) {}
-      }
-      return null;
-    }
 
     async function supportsServerWs() {
       try {
@@ -66,15 +73,13 @@
       };
     }
 
-    (async () => {
-      const OBR = await loadObrSdk();
-      if (!OBR || !OBR.isAvailable) return;
-
-      const wsAllowed = await supportsServerWs();
+    if (OBR && OBR.isAvailable) {
+      const wsAllowedPromise = supportsServerWs();
 
       OBR.onReady(async () => {
+        const wsAllowed = await wsAllowedPromise;
         const myObrId = await OBR.player.getId();
-        const myName = (await OBR.player.getName()) || "Pemain";
+        const myName = (await OBR.player.getName().catch(() => "Pemain")) || "Pemain";
         const myRole = await OBR.player.getRole();
         let latestState = null;
         let activeRoomId = null;
@@ -345,7 +350,7 @@
           }
         });
       });
-    })();
+    }
   </script>
 </body>
 </html>
