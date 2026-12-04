@@ -754,11 +754,22 @@
 
     // --- Owlbear Rodeo + Server WebSocket Sync Context ---
     const ROOM_ID_META_KEY = "com.pokefishing.obr/room_id_v1";
+    const isEmbeddedIframe = (() => { try { return window.self !== window.top; } catch { return true; } })();
+    const hasObrRef = new URLSearchParams(location.search).has("obrref");
+    const isObrPendingContext = hasObrRef || isEmbeddedIframe;
+    let obrReadyResolved = false;
+    let obrSdkFailed = false;
+    let wsServerSupported = null;
+    let wsConsecutiveFailures = 0;
+    let gmBackupAdvanceTimer = null;
+    let gmBackupCatchId = null;
+
     let OBR = null;
     let isOBR = false;
     let myObrId = null;
     let myObrName = "Pemain";
-    let myObrRole = "GM";
+    let myObrColor = "#ef4444";
+    let myObrRole = "PLAYER";
     let roomOnlineCount = 1;
     let ws = null;
     let wsConnected = false;
@@ -848,11 +859,15 @@
     }
 
     function isGmUser() {
+      if (isObrPendingContext && !obrReadyResolved) return false;
+      if (obrSdkFailed) return false;
       return !isOBR || myObrRole === "GM";
     }
 
     function canEditPlayer(player) {
       if (!player) return false;
+      if (isObrPendingContext && !obrReadyResolved) return false;
+      if (obrSdkFailed) return false;
       if (isGmUser()) return true;
       return Boolean(myObrId && (player.obrId === myObrId || player.ownerObrId === myObrId));
     }
@@ -933,6 +948,114 @@
       return false;
     }
 
+    function isPlaceholderDefaultState(targetState) {
+      if (!targetState || !Array.isArray(targetState.players)) return true;
+      return (targetState.rev || 1) <= 1 &&
+        targetState.phase === "lobby" &&
+        targetState.players.every((p) => !p.obrId && !p.ownerObrId);
+    }
+
+    function shouldAcceptIncomingState(incoming, allowSameRev = false) {
+      if (!incoming || !Array.isArray(incoming.players)) return false;
+      const incRev = incoming.rev || 0;
+      const curRev = state.rev || 0;
+      if (allowSameRev ? incRev >= curRev : incRev > curRev) return true;
+      if (isPlaceholderDefaultState(state) && !isPlaceholderDefaultState(incoming)) return true;
+      return false;
+    }
+
+    function clearGmBackupAdvance() {
+      clearTimeout(gmBackupAdvanceTimer);
+      gmBackupAdvanceTimer = null;
+      gmBackupCatchId = null;
+    }
+
+    function scheduleGmBackupAdvanceIfNeeded() {
+      if (wsConnected || !isOBR || myObrRole !== "GM") {
+        clearGmBackupAdvance();
+        return;
+      }
+      if (state.phase !== "playing" || !state.awaitingNextTurn) {
+        clearGmBackupAdvance();
+        return;
+      }
+      const catchId = state.lastResult?.catchId || `r${state.currentRound}_t${state.currentTurnIndex}`;
+      if (gmBackupCatchId === catchId && gmBackupAdvanceTimer) return;
+      clearGmBackupAdvance();
+      gmBackupCatchId = catchId;
+      gmBackupAdvanceTimer = setTimeout(() => {
+        gmBackupAdvanceTimer = null;
+        const currentId = state.lastResult?.catchId || `r${state.currentRound}_t${state.currentTurnIndex}`;
+        if (!wsConnected && isOBR && myObrRole === "GM" && state.phase === "playing" && state.awaitingNextTurn && currentId === catchId) {
+          advanceTurn();
+        }
+      }, 4200);
+    }
+
+    function sanitizePlayerPatchForGM(prevState, incomingState, senderObrId) {
+      if (!prevState || !senderObrId || senderObrId === myObrId) {
+        return { allowed: true, state: incomingState };
+      }
+
+      if (prevState.phase === "lobby" && incomingState.phase !== "lobby") {
+        return { allowed: false };
+      }
+      if (prevState.phase !== "lobby" && incomingState.phase === "lobby") {
+        return { allowed: false };
+      }
+
+      const merged = {
+        ...incomingState,
+        totalRounds: prevState.totalRounds,
+        rodRule: prevState.rodRule
+      };
+
+      if (prevState.phase === "lobby") {
+        const isOwnedBySender = (p) => Boolean(p && (p.obrId === senderObrId || p.ownerObrId === senderObrId));
+        const incomingById = new Map((incomingState.players || []).map((p) => [p.id, p]));
+        const nextPlayers = [];
+
+        for (const orig of prevState.players || []) {
+          const updated = incomingById.get(orig.id);
+          if (isOwnedBySender(orig)) {
+            if (updated) {
+              nextPlayers.push({
+                ...orig,
+                initiative: Math.max(1, Math.min(30, Math.round(Number(updated.initiative) || orig.initiative || 1)))
+              });
+            }
+          } else {
+            nextPlayers.push(orig);
+          }
+        }
+
+        const prevIds = new Set((prevState.players || []).map((p) => p.id));
+        for (const inc of incomingState.players || []) {
+          if (!prevIds.has(inc.id) && isOwnedBySender(inc)) {
+            nextPlayers.push({
+              ...inc,
+              ownerObrId: senderObrId,
+              initiative: Math.max(1, Math.min(30, Math.round(Number(inc.initiative) || 10)))
+            });
+          }
+        }
+
+        if (nextPlayers.length === 0) return { allowed: false };
+        merged.players = nextPlayers;
+        return { allowed: true, state: merged };
+      }
+
+      if (prevState.phase === "playing") {
+        const active = (prevState.players || [])[prevState.currentTurnIndex];
+        const activeOwner = active ? (active.obrId || active.ownerObrId) : null;
+        if (!activeOwner || activeOwner !== senderObrId) {
+          return { allowed: false };
+        }
+      }
+
+      return { allowed: true, state: merged };
+    }
+
     function applyIncomingState(incomingState, incomingLive = null, senderId = null) {
       if (!incomingState || !Array.isArray(incomingState.players)) return;
       if (senderId === CLIENT_ID) {
@@ -959,6 +1082,7 @@
         restoreResolvedLiveFromState();
       }
 
+      scheduleGmBackupAdvanceIfNeeded();
       renderAll();
     }
 
@@ -971,8 +1095,32 @@
       }
     }
 
-    function connectWsRoom(roomId) {
+    async function supportsServerWs() {
+      if (wsServerSupported !== null) return wsServerSupported;
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        const ct = res.headers.get("content-type") || "";
+        if (!res.ok || !ct.includes("application/json")) {
+          wsServerSupported = false;
+          return false;
+        }
+        const data = await res.json();
+        wsServerSupported = Boolean(data && data.ok);
+        return wsServerSupported;
+      } catch {
+        wsServerSupported = false;
+        return false;
+      }
+    }
+
+    async function connectWsRoom(roomId) {
       if (!roomId) return;
+      const supported = await supportsServerWs();
+      if (!supported) {
+        wsConnected = false;
+        updateEnvBadge();
+        return;
+      }
       if (roomId === activeRoomId && ws && ws.readyState <= 1) return;
 
       activeRoomId = roomId;
@@ -992,12 +1140,16 @@
         ctx: "popover"
       });
 
+      let openedOnce = false;
       const socket = new WebSocket(`${proto}//${location.host}/ws?${params.toString()}`);
       ws = socket;
 
       socket.addEventListener("open", () => {
         if (ws !== socket) return;
+        openedOnce = true;
+        wsConsecutiveFailures = 0;
         wsConnected = true;
+        clearGmBackupAdvance();
         document.getElementById("forceSyncBtn").classList.remove("hidden");
         updateEnvBadge();
 
@@ -1027,7 +1179,7 @@
               (msg.state.rev || 0) >= (state.rev || 0) ||
               (msg.state.phase !== "lobby" && state.phase === "lobby") ||
               ((msg.state.history?.length || 0) > (state.history?.length || 0)) ||
-              (state.players.length === 3 && !state.players[0].obrId);
+              isPlaceholderDefaultState(state);
             if (serverAhead) {
               applyIncomingState(msg.state, msg.live || null, "server");
             }
@@ -1043,7 +1195,7 @@
           wsOnlineCount = msg.onlineCount || 1;
           updateEnvBadge();
         } else if (msg.type === "STATE_SYNC" && msg.state) {
-          if ((msg.state.rev || 0) >= (state.rev || 0) || msg.senderClientId === "server") {
+          if (shouldAcceptIncomingState(msg.state, true) || msg.senderClientId === "server") {
             applyIncomingState(msg.state, msg.live || null, msg.senderClientId);
             if (isOBR && myObrRole === "GM" && msg.senderClientId !== CLIENT_ID) {
               await persistRoomMetadataIfGM(state);
@@ -1064,7 +1216,11 @@
         if (ws === socket) {
           wsConnected = false;
           updateEnvBadge();
-          wsReconnectTimer = setTimeout(() => connectWsRoom(activeRoomId), 2000);
+          if (!openedOnce) {
+            wsConsecutiveFailures += 1;
+            if (wsConsecutiveFailures >= 2) return;
+          }
+          wsReconnectTimer = setTimeout(() => connectWsRoom(activeRoomId), 2500);
         }
       });
 
@@ -1076,6 +1232,7 @@
     async function commitState(nextState, alsoBroadcastLive = false) {
       nextState.rev = (state.rev || 0) + 1;
       state = nextState;
+      scheduleGmBackupAdvanceIfNeeded();
       renderAll();
 
       const liveSnap = alsoBroadcastLive ? buildPublicLiveSnapshot() : null;
@@ -1163,11 +1320,17 @@
     function updateEnvBadge() {
       const badge = document.getElementById("envBadge");
       const totalOnline = Math.max(roomOnlineCount, wsOnlineCount || 1);
-      if (isOBR && wsConnected) {
+      if (obrSdkFailed) {
+        badge.textContent = "⚠️ Gagal Memuat OBR SDK";
+        badge.className = "badge badge-local";
+      } else if (isObrPendingContext && !obrReadyResolved) {
+        badge.textContent = "⏳ Menghubungkan ke Owlbear...";
+        badge.className = "badge badge-local";
+      } else if (isOBR && wsConnected) {
         badge.textContent = `🟢 OBR + Server • ${myObrRole} • ${totalOnline} Online`;
         badge.className = "badge badge-obr";
       } else if (isOBR) {
-        badge.textContent = `🟡 OBR Sync • ${myObrRole} • ${roomOnlineCount} Online`;
+        badge.textContent = `🟢 OBR Sync • ${myObrRole} • ${roomOnlineCount} Online`;
         badge.className = "badge badge-obr";
       } else if (wsConnected) {
         badge.textContent = `🟢 Server Live • ${wsOnlineCount} Online`;
@@ -1180,6 +1343,7 @@
 
     async function loadObrSdk() {
       const urls = [
+        "./vendor/obr-sdk.js",
         "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
         "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
       ];
@@ -1216,9 +1380,42 @@
       return null;
     }
 
+    async function ensureJoinedObrPlayersInLobby(partyList) {
+      if (!isOBR || myObrRole !== "GM" || state.phase !== "lobby") return;
+      const missing = (partyList || []).filter(
+        (p) => p && p.id && !state.players.some((ex) => ex.obrId === p.id || ex.ownerObrId === p.id)
+      );
+      if (missing.length === 0) return;
+
+      const next = structuredClone(state);
+      missing.forEach((p, idx) => {
+        next.players.push(makePlayer(
+          "obr_" + p.id.slice(0, 8),
+          p.id,
+          p.name || `Pemain ${next.players.length + idx + 1}`,
+          p.color || PALETTE_COLORS[next.players.length % PALETTE_COLORS.length],
+          Math.floor(Math.random() * 20) + 1,
+          p.id
+        ));
+      });
+      await commitState(next);
+    }
+
     async function initOBR() {
+      updateEnvBadge();
       OBR = await loadObrSdk();
       if (!OBR || !OBR.isAvailable) {
+        if (hasObrRef) {
+          obrSdkFailed = true;
+          updateEnvBadge();
+          renderAll();
+          return;
+        }
+        obrReadyResolved = true;
+        isOBR = false;
+        myObrRole = "GM";
+        updateEnvBadge();
+        renderAll();
         const urlRoom = new URLSearchParams(location.search).get("room");
         connectWsRoom(urlRoom || "pokefishing_shared_room");
         return;
@@ -1226,13 +1423,15 @@
 
       OBR.onReady(async () => {
         isOBR = true;
+        obrReadyResolved = true;
         myObrId = await OBR.player.getId();
         myObrName = (await OBR.player.getName()) || "Pemain";
+        myObrColor = (await OBR.player.getColor()) || "#ef4444";
         myObrRole = await OBR.player.getRole();
         const party = await OBR.party.getPlayers();
         roomOnlineCount = party.length + 1;
 
-        document.getElementById("syncObrBtn").classList.remove("hidden");
+        document.getElementById("syncObrBtn").classList.toggle("hidden", myObrRole !== "GM");
         document.getElementById("forceSyncBtn").classList.remove("hidden");
         updateEnvBadge();
 
@@ -1245,21 +1444,30 @@
             restoreResolvedLiveFromState();
           } else if (myObrRole === "GM") {
             await importObrRoomPlayers(false);
+            state.rev = Math.max(2, (state.rev || 1) + 1);
             await persistRoomMetadataIfGM(state);
+            await sendObrBroadcast({ type: "STATE_PATCH", state, live: null });
           }
         } catch (_) {}
 
         const obrRoomId = await resolveObrRoomId(initialMeta);
         if (obrRoomId) {
-          connectWsRoom(obrRoomId);
+          await connectWsRoom(obrRoomId);
         } else {
           await sendObrBroadcast({ type: "REQUEST_ROOM_ID" });
         }
 
-        // 2. Listen to live party changes
-        OBR.party.onChange((newParty) => {
+        if (myObrRole === "GM" && state.phase === "lobby") {
+          await ensureJoinedObrPlayersInLobby([{ id: myObrId, name: myObrName, color: myObrColor }, ...party]);
+        }
+
+        // 2. Listen to live party changes & auto-add newly joined players in Lobby
+        OBR.party.onChange(async (newParty) => {
           roomOnlineCount = newParty.length + 1;
           updateEnvBadge();
+          if (myObrRole === "GM" && state.phase === "lobby") {
+            await ensureJoinedObrPlayersInLobby(newParty);
+          }
         });
 
         // 3. Listen to room metadata changes (for GM saves & late joins)
@@ -1270,16 +1478,12 @@
           }
           const incoming = newMeta[META_KEY];
           if (!incoming || !incoming.players) return;
-          if ((incoming.rev || 0) > (state.rev || 0)) {
-            state = incoming;
-            if (!engine.isActor) {
-              restoreResolvedLiveFromState();
-            }
-            renderAll();
+          if (shouldAcceptIncomingState(incoming, false)) {
+            applyIncomingState(incoming, null, "metadata");
           }
         });
 
-        // 4. Listen to REAL-TIME OBR broadcast bus (secondary transport alongside WebSocket!)
+        // 4. Listen to REAL-TIME OBR broadcast bus (primary on static hosting, secondary with WebSocket)
         OBR.broadcast.onMessage(SYNC_CHANNEL, async (event) => {
           const msg = event.data;
           if (!msg || msg.senderClientId === CLIENT_ID) return;
@@ -1288,14 +1492,39 @@
             connectWsRoom(msg.roomId);
           } else if (msg.type === "REQUEST_ROOM_ID" && activeRoomId && myObrRole === "GM") {
             await sendObrBroadcast({ type: "ROOM_ID_ANNOUNCE", roomId: activeRoomId });
+          } else if (msg.type === "PLAYER_HELLO" && msg.player && myObrRole === "GM" && state.phase === "lobby") {
+            await ensureJoinedObrPlayersInLobby([msg.player]);
           } else if (msg.type === "STATE_PATCH" && msg.state) {
-            if ((msg.state.rev || 0) >= (state.rev || 0)) {
-              applyIncomingState(msg.state, msg.live || null, msg.senderClientId);
+            let incoming = msg.state;
+            if (myObrRole === "GM" && msg.senderObrId && msg.senderObrId !== myObrId) {
+              const check = sanitizePlayerPatchForGM(state, incoming, msg.senderObrId);
+              if (!check.allowed) {
+                state = {
+                  ...state,
+                  rev: Math.max(state.rev || 0, incoming.rev || 0) + 1
+                };
+                await persistRoomMetadataIfGM(state);
+                await sendObrBroadcast({
+                  type: "FULL_SYNC",
+                  state,
+                  live: buildPublicLiveSnapshot()
+                });
+                return;
+              }
+              incoming = check.state;
+            }
+            if (shouldAcceptIncomingState(incoming, true)) {
+              applyIncomingState(incoming, msg.live || null, msg.senderClientId);
               if (myObrRole === "GM") {
                 await persistRoomMetadataIfGM(state);
               }
             }
           } else if (msg.type === "LIVE_FRAME" && msg.live) {
+            if (state.phase === "playing" && msg.senderObrId) {
+              const active = state.players[state.currentTurnIndex];
+              const ownerId = active?.obrId || active?.ownerObrId;
+              if (ownerId && msg.senderObrId !== ownerId) return;
+            }
             applyRemoteLive(msg.live);
             renderGameControls();
           } else if (msg.type === "TOAST_ANNOUNCE" && msg.text) {
@@ -1309,14 +1538,21 @@
               });
             }
           } else if (msg.type === "FULL_SYNC" && msg.state) {
-            if ((msg.state.rev || 0) >= (state.rev || 0)) {
+            if (shouldAcceptIncomingState(msg.state, true)) {
               applyIncomingState(msg.state, msg.live || null, msg.senderClientId);
             }
           }
         });
 
-        // Ask room for latest live frame in case someone is mid-cast right now
+        // Ask room for latest live state & announce presence so GM adds this player in lobby if missing
         await sendObrBroadcast({ type: "REQUEST_SYNC" });
+        if (myObrRole === "PLAYER" && state.phase === "lobby" && !state.players.some((p) => p.obrId === myObrId || p.ownerObrId === myObrId)) {
+          await sendObrBroadcast({
+            type: "PLAYER_HELLO",
+            player: { id: myObrId, name: myObrName, color: myObrColor }
+          });
+        }
+        scheduleGmBackupAdvanceIfNeeded();
         renderAll();
       });
     }
@@ -1438,6 +1674,8 @@
     }
 
     function canActOnCurrentTurn() {
+      if (isObrPendingContext && !obrReadyResolved) return false;
+      if (obrSdkFailed) return false;
       const active = state.players[state.currentTurnIndex];
       if (!active) return false;
       if (!isOBR) return true;
@@ -1454,6 +1692,7 @@
       engine.waitTimeout = null;
       engine.autoAdvanceTimeout = null;
       engine.tapChargeMode = false;
+      clearGmBackupAdvance();
     }
 
     function getActiveRod() {
@@ -1834,13 +2073,15 @@
       }
       await announceCatchToRoom(toastMsg, toastVariant, catchId);
 
-      // If running offline without WebSocket server, auto-advance locally after 2.8s
+      // If running on static hosting / without WebSocket server, auto-advance locally after 2.8s
       if (!wsConnected) {
+        const expectedCatchId = catchId;
         engine.autoAdvanceTimeout = setTimeout(() => {
-          if (state.phase === "playing" && state.awaitingNextTurn) {
+          if (state.phase === "playing" && state.awaitingNextTurn && state.lastResult?.catchId === expectedCatchId) {
             advanceTurn();
           }
         }, 2800);
+        scheduleGmBackupAdvanceIfNeeded();
       }
     }
 
@@ -2065,13 +2306,7 @@
             : `⏳ Otomatis lanjut ke giliran ${nextPlayerName}...`;
         }
 
-        if (wsConnected) {
-          el.nextTurnBtn.classList.add("hidden");
-        } else {
-          el.nextTurnBtn.classList.toggle("hidden", !allowed);
-          el.nextTurnBtn.disabled = !allowed;
-          el.nextTurnBtn.textContent = "LANJUT SEKARANG →";
-        }
+        el.nextTurnBtn.classList.add("hidden");
       }
     }
 

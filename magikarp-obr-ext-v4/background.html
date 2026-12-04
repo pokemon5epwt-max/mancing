@@ -13,6 +13,7 @@
 
     async function loadObrSdk() {
       const urls = [
+        "./vendor/obr-sdk.js",
         "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
         "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
       ];
@@ -24,6 +25,18 @@
         } catch (_) {}
       }
       return null;
+    }
+
+    async function supportsServerWs() {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        const ct = res.headers.get("content-type") || "";
+        if (!res.ok || !ct.includes("application/json")) return false;
+        const data = await res.json();
+        return Boolean(data && data.ok);
+      } catch {
+        return false;
+      }
     }
 
     function showDedupToast(OBR, toastId, text, variant = "INFO") {
@@ -57,6 +70,8 @@
       const OBR = await loadObrSdk();
       if (!OBR || !OBR.isAvailable) return;
 
+      const wsAllowed = await supportsServerWs();
+
       OBR.onReady(async () => {
         const myObrId = await OBR.player.getId();
         const myName = (await OBR.player.getName()) || "Pemain";
@@ -66,12 +81,104 @@
         let ws = null;
         let reconnectTimer = null;
         let pingTimer = null;
+        let bgAdvanceTimer = null;
+        let bgAdvanceCatchId = null;
 
         async function persistIfGM(targetState) {
           if (myRole !== "GM" || !targetState) return;
           try {
             await OBR.room.setMetadata({ [META_KEY]: trimStateForObrMeta(targetState) });
           } catch (_) {}
+        }
+
+        function clearBgAdvance() {
+          clearTimeout(bgAdvanceTimer);
+          bgAdvanceTimer = null;
+          bgAdvanceCatchId = null;
+        }
+
+        function sanitizePlayerPatchForGM(prevState, incomingState, senderObrId) {
+          if (!prevState || !senderObrId || senderObrId === myObrId) {
+            return { allowed: true, state: incomingState };
+          }
+          if (prevState.phase === "lobby" && incomingState.phase !== "lobby") return { allowed: false };
+          if (prevState.phase !== "lobby" && incomingState.phase === "lobby") return { allowed: false };
+
+          const merged = {
+            ...incomingState,
+            totalRounds: prevState.totalRounds,
+            rodRule: prevState.rodRule
+          };
+
+          if (prevState.phase === "lobby") {
+            const isOwned = (p) => Boolean(p && (p.obrId === senderObrId || p.ownerObrId === senderObrId));
+            const incMap = new Map((incomingState.players || []).map((p) => [p.id, p]));
+            const nextPlayers = [];
+            for (const orig of prevState.players || []) {
+              const upd = incMap.get(orig.id);
+              if (isOwned(orig)) {
+                if (upd) nextPlayers.push({ ...orig, initiative: Math.max(1, Math.min(30, Math.round(Number(upd.initiative) || orig.initiative || 1))) });
+              } else {
+                nextPlayers.push(orig);
+              }
+            }
+            const prevIds = new Set((prevState.players || []).map((p) => p.id));
+            for (const inc of incomingState.players || []) {
+              if (!prevIds.has(inc.id) && isOwned(inc)) {
+                nextPlayers.push({ ...inc, ownerObrId: senderObrId, initiative: Math.max(1, Math.min(30, Math.round(Number(inc.initiative) || 10))) });
+              }
+            }
+            if (nextPlayers.length === 0) return { allowed: false };
+            merged.players = nextPlayers;
+            return { allowed: true, state: merged };
+          }
+
+          if (prevState.phase === "playing") {
+            const active = (prevState.players || [])[prevState.currentTurnIndex];
+            const activeOwner = active ? (active.obrId || active.ownerObrId) : null;
+            if (!activeOwner || activeOwner !== senderObrId) return { allowed: false };
+          }
+          return { allowed: true, state: merged };
+        }
+
+        function scheduleBgAutoAdvanceIfNeeded() {
+          if (wsAllowed || myRole !== "GM" || !latestState) {
+            clearBgAdvance();
+            return;
+          }
+          if (latestState.phase !== "playing" || !latestState.awaitingNextTurn) {
+            clearBgAdvance();
+            return;
+          }
+          const catchId = latestState.lastResult?.catchId || `r${latestState.currentRound}_t${latestState.currentTurnIndex}`;
+          if (bgAdvanceCatchId === catchId && bgAdvanceTimer) return;
+          clearBgAdvance();
+          bgAdvanceCatchId = catchId;
+          bgAdvanceTimer = setTimeout(async () => {
+            bgAdvanceTimer = null;
+            const currentId = latestState?.lastResult?.catchId || `r${latestState?.currentRound}_t${latestState?.currentTurnIndex}`;
+            if (!latestState || latestState.phase !== "playing" || !latestState.awaitingNextTurn || currentId !== catchId) return;
+
+            const next = structuredClone(latestState);
+            next.rev = (latestState.rev || 0) + 1;
+            next.awaitingNextTurn = false;
+            next.lastResult = null;
+            next.currentTurnIndex += 1;
+            if (next.currentTurnIndex >= next.players.length) {
+              next.currentTurnIndex = 0;
+              next.currentRound += 1;
+              if (next.totalRounds > 0 && next.currentRound > next.totalRounds) {
+                next.phase = "podium";
+              }
+            }
+            latestState = next;
+            await persistIfGM(next);
+            await OBR.broadcast.sendMessage(
+              SYNC_CHANNEL,
+              { type: "STATE_PATCH", state: next, live: null, senderClientId: BG_CLIENT_ID, senderObrId: myObrId },
+              { destination: "ALL" }
+            ).catch(() => {});
+          }, 4500);
         }
 
         async function resolveRoomId() {
@@ -112,7 +219,8 @@
         }
 
         function connectWs(roomId) {
-          if (!roomId || roomId === activeRoomId && ws && ws.readyState <= 1) return;
+          if (!wsAllowed || !roomId) return;
+          if (roomId === activeRoomId && ws && ws.readyState <= 1) return;
           activeRoomId = roomId;
           clearTimeout(reconnectTimer);
           clearInterval(pingTimer);
@@ -167,7 +275,7 @@
           socket.addEventListener("close", () => {
             clearInterval(pingTimer);
             if (ws === socket) {
-              reconnectTimer = setTimeout(() => connectWs(activeRoomId), 2500);
+              reconnectTimer = setTimeout(() => connectWs(activeRoomId), 3000);
             }
           });
         }
@@ -185,7 +293,10 @@
 
         OBR.room.onMetadataChange((meta) => {
           if (!meta) return;
-          if (meta[META_KEY]) latestState = meta[META_KEY];
+          if (meta[META_KEY]) {
+            latestState = meta[META_KEY];
+            scheduleBgAutoAdvanceIfNeeded();
+          }
           if (typeof meta[ROOM_ID_META_KEY] === "string" && meta[ROOM_ID_META_KEY] && meta[ROOM_ID_META_KEY] !== activeRoomId) {
             connectWs(meta[ROOM_ID_META_KEY]);
           }
@@ -212,9 +323,16 @@
           }
 
           if (msg.type === "STATE_PATCH" && msg.state) {
-            if (!latestState || (msg.state.rev || 0) >= (latestState.rev || 0)) {
-              latestState = msg.state;
+            let incoming = msg.state;
+            if (myRole === "GM" && msg.senderObrId && msg.senderObrId !== myObrId && latestState) {
+              const check = sanitizePlayerPatchForGM(latestState, incoming, msg.senderObrId);
+              if (!check.allowed) return;
+              incoming = check.state;
+            }
+            if (!latestState || (incoming.rev || 0) >= (latestState.rev || 0)) {
+              latestState = incoming;
               await persistIfGM(latestState);
+              scheduleBgAutoAdvanceIfNeeded();
             }
           }
 
